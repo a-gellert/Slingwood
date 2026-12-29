@@ -69,12 +69,15 @@
 | `app/menu.lua`, `ui.lua`, `tiles.lua` | меню и окна; кнопки и рамки; карточки |
 | `app/forest.lua` | как всё выглядит: бойцы из частей с суставами и их повадки, арены, частицы, рогатка, карты |
 | `app/life.lua` | живой фон: обитатели арен и небо над полем |
+| `app/juice.lua` | сочность боя: волны, следы на земле, трава, трещины и огонь на башнях, отлетающие этажи, гибель бойцов, салют |
+| `app/flair.lua` | сочность меню: монеты летят в кошелёк, лучи, искры, конфетти, блик на кнопке |
 | `assets/arenas`, `webres/web` | лес лежит в игре, остальные арены и музыка докачиваются. В памяти только та арена, где идёт бой |
 | `tools/blender/kit.py` | материалы, свет, формы |
 | `tools/blender/forest.py`, `cards.py` | модели: страж, ведьма, слизь, башня, рамки; остальные карты |
 | `tools/blender/arena.py`, `arenas.py` | тёмный лес; остальные пять арен |
 | `tools/blender/ui.py`, `pack_ui.py` | рамки, кнопки, значки меню |
 | `tools/build_audio.py` | собирает звуки и музыку |
+| `tools/blender/fx.py`, `pack_fx.py` | обломки, трава и рисованные эффекты, пишет `art/forest/fx`, строки в атлас `forest` и `app/fx_parts.lua`. Запускать после `pack.py` |
 | `tools/blender/pack_life.py` | фон без движущихся частей и сами части, пишет `app/life_parts.lua`. Запускать после `pack.py` |
 | `tools/blender/pack.py` | обрезает снимки, пишет `art/forest`, `assets/arenas` и `app/forest_parts.lua` |
 
@@ -94,6 +97,8 @@ blender -b --factory-startup --python tools/blender/pack.py -- <A> <B> <C>
 blender -b --factory-startup --python tools/blender/arena.py -- <D> bg
 blender -b --factory-startup --python tools/blender/arenas.py -- <D> grotto:bg pass:bg mire:bg mill:bg barrow:bg
 blender -b --factory-startup --python tools/blender/pack_life.py -- <D>
+blender -b --factory-startup --python tools/blender/fx.py -- <E>
+blender -b --factory-startup --python tools/blender/pack_fx.py -- <E>
 ```
 
 ## Проверки
@@ -108,3 +113,5 @@ luajit tools/test_meta.lua stages 1 10 12   # как часто проходят
 python tools/build.py               # отладочная сборка в dist/debug
 node tools/web_smoke.js dist/debug dist/shots --lang=ru --platform=1 --steps="ready;wait:5;shot:menu"   # невидимый браузер, подставная площадка
 ```
+
+Шрифт `art/fonts/Rubik-Black.ttf` (лицензия OFL) отличается от исходного: в буквах объединены пересекающиеся контуры, иначе внутри «и» и «б» видны лишние штрихи.

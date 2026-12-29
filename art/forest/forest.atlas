@@ -121,5 +121,101 @@ images {
 images {
   image: "/art/forest/witch_body_b.png"
 }
+images {
+  image: "/art/forest/fx/beam.png"
+}
+images {
+  image: "/art/forest/fx/brick1.png"
+}
+images {
+  image: "/art/forest/fx/brick2.png"
+}
+images {
+  image: "/art/forest/fx/brick3.png"
+}
+images {
+  image: "/art/forest/fx/clod1.png"
+}
+images {
+  image: "/art/forest/fx/clod2.png"
+}
+images {
+  image: "/art/forest/fx/crack1.png"
+}
+images {
+  image: "/art/forest/fx/crack2.png"
+}
+images {
+  image: "/art/forest/fx/flame.png"
+}
+images {
+  image: "/art/forest/fx/plank.png"
+}
+images {
+  image: "/art/forest/fx/puddle.png"
+}
+images {
+  image: "/art/forest/fx/quake.png"
+}
+images {
+  image: "/art/forest/fx/scorch.png"
+}
+images {
+  image: "/art/forest/fx/slash.png"
+}
+images {
+  image: "/art/forest/fx/star.png"
+}
+images {
+  image: "/art/forest/fx/streak.png"
+}
+images {
+  image: "/art/forest/fx/tile_a.png"
+}
+images {
+  image: "/art/forest/fx/tile_b.png"
+}
+images {
+  image: "/art/forest/fx/tuft_barrow1.png"
+}
+images {
+  image: "/art/forest/fx/tuft_barrow2.png"
+}
+images {
+  image: "/art/forest/fx/tuft_forest1.png"
+}
+images {
+  image: "/art/forest/fx/tuft_forest2.png"
+}
+images {
+  image: "/art/forest/fx/tuft_grotto1.png"
+}
+images {
+  image: "/art/forest/fx/tuft_grotto2.png"
+}
+images {
+  image: "/art/forest/fx/tuft_mill1.png"
+}
+images {
+  image: "/art/forest/fx/tuft_mill2.png"
+}
+images {
+  image: "/art/forest/fx/tuft_mire1.png"
+}
+images {
+  image: "/art/forest/fx/tuft_mire2.png"
+}
+images {
+  image: "/art/forest/fx/tuft_pass1.png"
+}
+images {
+  image: "/art/forest/fx/tuft_pass2.png"
+}
+images {
+  image: "/art/forest/fx/vignette.png"
+}
+images {
+  image: "/art/forest/fx/wave.png"
+}
 margin: 2
 extrude_borders: 1

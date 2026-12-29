@@ -4,7 +4,7 @@ local battle, ai, R = require("src.sim.battle"), require("src.sim.ai"), require(
 local cards, arenas, E, CAMP = require("src.data.cards_db"), require("src.data.arenas_db").list, require("src.data.economy_db"), require("src.data.campaign_db")
 local P, goods, prog, shop, clock = require("src.meta.profile"), require("src.meta.goods"), require("src.meta.progress"), require("src.meta.shop"), require("src.meta.clock")
 local portal, iap, audio, i18n, bridge = require("src.platform.portal"), require("src.platform.iap"), require("src.platform.audio"), require("src.platform.i18n"), require("src.platform.test_bridge")
-local ui, forest, tiles, menu = require("app.ui"), require("app.forest"), require("app.tiles"), require("app.menu")
+local ui, forest, tiles, menu, flair = require("app.ui"), require("app.forest"), require("app.tiles"), require("app.menu"), require("app.flair")
 local v3, v4, C, T, hex = vmath.vector3, vmath.vector4, ui.C, i18n.t, ui.hex
 local min, max, floor, abs = math.min, math.max, math.floor, math.abs
 
@@ -14,6 +14,8 @@ local st = { screen = "boot", arena = 1, seed = 1 } -- screen: boot, menu, wait 
 local war -- о чём бой: { kind = cups | march | practice | tutor, stage, foe, throws }
 local pops, aim, sel, note, speed, acc, mx, my = {}, nil, nil, nil, 1, 0, 0, 0
 local shake, zoom, zx, zy, slowmo, slow_t, red = 0, 0, 0, 0, 1, 0, 0
+local kx, ky, time_, call = 0, 0, 0, nil -- толчок камеры, часы экрана, крупная надпись
+local juice = forest.juice
 local keys = { ang = 0.6, pow = 0.8 }
 
 local function fit()
@@ -24,11 +26,11 @@ local function fit()
 end
 local function PV(x, y) return v3(fx + x * s, fy + y * s, 0) end
 local function hot(id, x, y, w, h, fn, o) return ui.hot(id, (x - W / 2) / u, y / u, w / u, h / u, fn, nil, o) end
-local function field()
+local function field(fresh)
 	for _, n in ipairs({ "back", "field", "units", "front", "fx" }) do L[n] = ui.layer(n, true) end
 	forest.fit(L, W, H, s, u, fx, fy)
-	forest.field(L, B)
-	pops, shake, zoom = {}, 0, 0
+	forest.field(L, B, fresh)
+	pops, shake, zoom, kx, ky, zx, zy = {}, 0, 0, 0, 0, W / 2, H / 2
 end
 
 -- ============================================================ ЗА СПИНОЙ МЕНЮ
@@ -70,13 +72,15 @@ end
 -- ======================================================================= БОЙ
 local function build_hud()
 	L.hud, L.aim = ui.layer("hud", true), ui.layer("aim", true)
-	hud = { card = {}, wind = {}, dots = {} }
+	hud = { card = {}, wind = {}, dots = {}, gem = {}, lag = { 0, 0 }, sum = { 0, 0 } }
+	call = nil
 	local tall = ui.tall
-	hud.red = ui.box(L.hud, W / 2, H / 2, W, H, "white", v4(0.9, 0.1, 0.05, 0))
-	forest.plaque(L.hud, W / 2, H - 64 * u, 0.94 * u)
-	local sy = H - 66 * u
-	hud.time = ui.text(L.hud, W / 2, sy, "", 54 * u)
-	hud.s1, hud.s2 = ui.text(L.hud, W / 2 - 150 * u, sy, "0", 54 * u, C.me), ui.text(L.hud, W / 2 + 150 * u, sy, "0", 54 * u, C.foe)
+	hud.red = juice.edge(L.hud, W, H, v4(0.85, 0.06, 0.03, 0))
+	hud.board = ui.hold(L.hud, W / 2, H - 66 * u)
+	forest.plaque(hud.board, 0, 2 * u, 0.94 * u)
+	hud.time = ui.text(hud.board, 0, 0, "", 54 * u)
+	hud.s1, hud.s2 = ui.text(hud.board, -150 * u, 0, "0", 54 * u, C.me), ui.text(hud.board, 150 * u, 0, "0", 54 * u, C.foe)
+	hud.spot = { v3(W / 2 + 150 * u, H - 66 * u, 0), v3(W / 2 - 150 * u, H - 66 * u, 0) }
 	hud.event = ui.text(L.hud, W / 2, H - 138 * u, "", 26 * u)
 	hud.note = ui.text(L.hud, W / 2, H - 206 * u, "", 44 * u, C.gold)
 	if war.foe then
@@ -89,37 +93,43 @@ local function build_hud()
 	ui.box(g, -13 * u, 0, 12 * u, 38 * u, "white", C.text) ui.box(g, 13 * u, 0, 12 * u, 38 * u, "white", C.text)
 	hud.pause = g
 	-- карты
-	local big = tall and 1.3 or 1
+	local big = tall and 1.52 or 1
 	local w, h, gap = 158 * u * big, 186 * u * big, (tall and 10 or 14) * u
-	local x0 = W / 2 - (w + gap) * 1.5 + 44 * u
+	local x0 = W / 2 - (w + gap) * 1.5 + (tall and 0 or 44 * u)
 	hud.w, hud.x0 = w, x0
 	for i = 1, 4 do
 		local x, y = x0 + (i - 1) * (w + gap), 60 * u + h / 2
 		local q = { x = x, y = y, w = w, h = h, art = forest.card(L.hud, x, y, w) }
-		q.top = ui.hold(L.hud)
-		ui.box(q.top, x, y - h * 0.335, w * 0.8, h * 0.15, "white", hex("0c0a10", 0.62))
-		q.name = ui.text(q.top, x, y - h * 0.335, "", 27 * u)
-		q.gem = forest.gem(q.top, x - w * 0.41, y + h * 0.41, w * 0.34, true)
-		q.cost = ui.text(q.top, x - w * 0.41, y + h * 0.41, "", w * 0.21, C.white)
+		q.top = ui.hold(L.hud, x, y)
+		ui.box(q.top, 0, -h * 0.335, w * 0.8, h * 0.15, "white", hex("0c0a10", 0.62))
+		q.fill = ui.box(q.top, -w * 0.4, -h * 0.397, 1, h * 0.026, "white", C.gold, "w") -- сколько маны накоплено на карту
+		q.name = ui.text(q.top, 0, -h * 0.33, "", 27 * u)
+		q.gem = forest.gem(q.top, -w * 0.41, h * 0.41, w * 0.34, true)
+		q.cost = ui.text(q.top, -w * 0.41, h * 0.41, "", w * 0.21, C.white)
+		q.deal, q.nope, q.lit = 1, 0, 0
 		hud.card[i] = q
 	end
 	local nw = 84 * u * big
-	hud.next = forest.card(L.hud, x0 - w / 2 - nw * 0.72, 66 * u + nw * 0.6, nw)
+	-- на вертикальном экране стопка лежит над картами: сами карты там во всю ширину
+	hud.from = tall and v3(x0 - w / 2 + nw * 0.55, 60 * u + h + nw * 0.86, 0) or v3(x0 - w / 2 - nw * 0.72, 66 * u + nw * 0.6, 0)
+	hud.next = forest.card(L.hud, hud.from.x, hud.from.y, nw)
 	hud.next.lift, hud.next.dim = 0, forest.SHADE
-	ui.text(L.hud, x0 - w / 2 - nw * 0.72, 66 * u + nw * 1.32, T("next_card"), 20 * u * big, C.dim)
+	if tall then ui.text(L.hud, hud.from.x + nw * 0.66, hud.from.y, T("next_card"), 30 * u, C.dim, "w")
+	else ui.text(L.hud, hud.from.x, hud.from.y + nw * 0.72, T("next_card"), 20 * u, C.dim) end
 	local bw = (w + gap) * 4 - gap
 	for i = 1, 10 do
 		local x = x0 - w / 2 + (i - 0.5) * bw / 10
 		forest.gem(L.hud, x, 30 * u, 46 * u, false)
 		hud.wind[i] = forest.gem(L.hud, x, 30 * u, 46 * u, true)
+		hud.gem[i] = { pop = 0 }
 	end
-	hud.windn = ui.text(L.hud, x0 - w / 2 - 40 * u, 30 * u, "", 38 * u, C.gold)
-	hud.info = ui.text(L.hud, W / 2, 60 * u + h + 40 * u, "", 27 * u)
+	hud.windn = ui.text(L.hud, x0 - w / 2 - (tall and 4 or 40) * u, 30 * u, "", 38 * u, C.gold)
+	hud.info = ui.text(L.hud, W / 2, tall and hud.from.y + nw * 0.95 or 60 * u + h + 40 * u, "", 27 * u)
 	for i = 1, 40 do hud.dots[i] = ui.box(L.aim, 0, 0, 10 * s * (1.3 - i * 0.012), 10 * s * (1.3 - i * 0.012), "round", C.white) gui.set_enabled(hud.dots[i], false) end
-	hud.mark = ui.box(L.aim, 0, 0, 60 * s, 60 * s, "ring", C.white)
+	hud.mark, hud.core = ui.box(L.aim, 0, 0, 60 * s, 60 * s, "ring", C.white), ui.box(L.aim, 0, 0, 60 * s, 60 * s, "round", C.white)
 	hud.pull = ui.box(L.aim, 0, 0, 10, 6 * u, "white", v4(1, 1, 1, 0.6), "w")
 	hud.powt = ui.text(L.aim, 0, 0, "", 26 * u, C.gold)
-	gui.set_enabled(hud.mark, false) gui.set_enabled(hud.pull, false)
+	gui.set_enabled(hud.mark, false) gui.set_enabled(hud.core, false) gui.set_enabled(hud.pull, false)
 	if war.kind == "tutor" then hud.hand = ui.pic(L.aim, "i_hand", 0, 0, 150 * u) gui.set_euler(hud.hand, v3(0, 0, 14)) end
 end
 --- Кнопки боя: окно паузы их убирает и ставит снова.
@@ -176,8 +186,9 @@ start = function(o)
 		war.full, war.my_full = B.sides[2].discs, B.sides[1].discs
 		war.ready = war.foe and 1.5 or 0
 		menu.fight, menu.pop = true, nil
-		field()
+		field(true)
 		build_hud()
+		if P.data.settings.shake ~= false then zoom = 0.13 end
 		menu.redraw()
 		if war.foe then -- кто против кого
 			local n = ui.hold(L.aim, W / 2, H * 0.62)
@@ -217,7 +228,7 @@ local function finish()
 	st.screen, sel, aim = "result", nil, nil
 	forest.aim(B)
 	for _, n in ipairs(hud.dots) do gui.set_enabled(n, false) end
-	gui.set_enabled(hud.mark, false) gui.set_enabled(hud.pull, false) gui.set_text(hud.powt, "")
+	gui.set_enabled(hud.mark, false) gui.set_enabled(hud.core, false) gui.set_enabled(hud.pull, false) gui.set_text(hud.powt, "") hud.red(0)
 	if hud.hand then gui.set_enabled(hud.hand, false) end
 	audio.hurry(false)
 	portal.gameplay_stop()
@@ -259,25 +270,81 @@ local function pop(x, y, str, color, size)
 			end
 		end
 	end
-	local n = ui.text(L.fx, px, min(py, H - 130 * u), str, size * max(s, 0.55), color)
-	pops[#pops + 1] = { n = n, t = 0, life = 0.8, vy = 70 * s, sum = v and v < 0 and v or nil, born = B.t, size = size, x = px, y = py }
+	local n = ui.text(L.fx, px, min(py, H - 130 * u), str, size * max(s, ui.tall and 0.4 or 0.55), color)
+	pops[#pops + 1] = { n = n, t = 0, life = 0.9, vx = (math.random() - 0.5) * 120 * s, vy = 210 * s, sum = v and v < 0 and v or nil, born = B.t, size = size, x = px, y = py, k = gui.get_scale(n).x }
+end
+--- Крупная надпись поверх боя: вылетает, стоит, гаснет. Новая сменяет прежнюю, если она не слабее.
+local function shout(key, color, rank)
+	if not st.fight or war.kind == "tutor" and rank < 3 or B.over and rank < 4 then return end
+	if call and call.rank > rank and call.t < 0.9 then return end
+	if call then gui.delete_node(call.n) end
+	local n = ui.hold(L.aim, W / 2, H * (ui.tall and 0.72 or 0.74))
+	local k = (rank > 2 and 1.25 or 1) * u
+	local band = forest.tools.img(n, "glow", 0, 0, 1300 * k, 230 * k, v4(0.03, 0.02, 0.06, 0.85))
+	local t = ui.text(n, 0, 4 * k, T(key), 84 * k, color, nil, W - 80 * u)
+	call = { n = n, band = band, txt = t, t = 0, rank = rank, life = rank > 2 and 1.9 or 1.15 }
+end
+local function draw_call(dt)
+	if not call then return end
+	call.t = call.t + dt
+	local t, q = call.t, call
+	if t >= q.life then gui.delete_node(q.n) call = nil return end
+	local z = t < 0.13 and 2.4 - 1.5 * (t / 0.13) or t < 0.26 and 0.9 + 0.1 * (t - 0.13) / 0.13 or 1 + 0.03 * (t - 0.26)
+	local a = min(1, t / 0.08, (q.life - t) / 0.25)
+	gui.set_scale(q.n, v3(z, z, 1))
+	gui.set_alpha(q.txt, a) gui.set_outline(q.txt, v4(0.05, 0.03, 0.07, a)) gui.set_alpha(q.band, 0.85 * a)
 end
 local function quake(k) if P.data.settings.shake ~= false then shake = max(shake, k) end end
 local function punch(x, y, k) if P.data.settings.shake ~= false then zoom, zx, zy = max(zoom, k), fx + x * s, fy + y * s end end
 --- Время замирает: k — скорость, t — секунды.
 local function freeze(k, t) if st.fight then slowmo, slow_t = k, t end end
 local function say(key, t) note = { s = T(key), t = t or 2 } end
+--- Камеру толкает в сторону удара.
+local function kick(x, y) if P.data.settings.shake ~= false then kx, ky = kx + x * s, ky + y * s end end
+--- Трофей летит от выбитого этажа на табло, счёт меняется, когда он долетел.
+local function trophy(who, x)
+	local n = ui.pic(L.aim, "i_star", fx + x * s, fy + 130 * s, 40 * u)
+	local to, k = hud.spot[3 - who], gui.get_scale(n)
+	hud.lag[who] = hud.lag[who] + 1
+	gui.animate(n, "scale", k * 2.4, gui.EASING_OUTBACK, 0.3)
+	gui.animate(n, "euler.z", who == 1 and -720 or 720, gui.EASING_INOUTSINE, 0.95)
+	gui.animate(n, "position.x", to.x, gui.EASING_INCUBIC, 0.6, 0.35)
+	gui.animate(n, "position.y", to.y, gui.EASING_INBACK, 0.6, 0.35, function(_, node)
+		gui.delete_node(node)
+		hud.lag[who] = hud.lag[who] - 1
+		hud.bump = 1
+		audio.play("star", 1)
+		local num = who == 1 and hud.s1 or hud.s2
+		gui.set_scale(num, v3(2.2, 2.2, 1) * (54 * u / 52)) gui.animate(num, "scale", v3(1, 1, 1) * (54 * u / 52), gui.EASING_OUTBACK, 0.4)
+	end)
+end
+--- Несколько врагов подряд.
+local function streaks(e)
+	local d = cards.by[e.a]
+	if e.b ~= 2 or not d or d.kind == "shot" or d.kind == "bomb" or d.flat then return end
+	st.kills = B.t - (st.kill_t or -9) < 1.6 and (st.kills or 0) + 1 or 1
+	st.kill_t = B.t
+	if st.kills == 2 or st.kills == 3 or st.kills == 5 then shout("call_" .. st.kills, st.kills == 2 and C.text or C.gold, st.kills == 5 and 2 or 1) audio.play("star", 0.8 + st.kills * 0.12) end
+end
+forest.thud = function(k) quake(9 * k) if st.fight then audio.play("land_big", 0.85 + math.random() * 0.2, 0.5 + 0.4 * k) end end
+forest.salute = function() if st.fight then audio.play("boom", 1.5 + math.random() * 0.3, 0.35) end end
 local EV = {
-	dmg = function(e) if e.a >= 8 then pop(e.x, e.y + 14, "-" .. e.a, C.text, 30) end end,
-	tower = function(e) pop(e.x, e.y + 50, "-" .. e.a, C.gold, 40) quake(min(9, e.a / 25)) if e.a > 150 then freeze(0.05, 0.05) end if e.b == 1 then red = max(red, min(0.22, e.a / 900)) end end,
-	disc = function(e) quake(20) punch(e.x, 140, e.a == 0 and 0.16 or 0.08) freeze(e.a == 0 and 0.18 or 0.12, e.a == 0 and 1.1 or 0.28) if e.b == 1 then red = 0.4 end end,
+	dmg = function(e) if e.a >= 8 then pop(e.x, e.y + 14, "-" .. e.a, e.a >= 150 and C.bad or e.a >= 60 and C.gold or C.text, e.a >= 150 and 46 or e.a >= 60 and 37 or 29) end if e.a >= 120 then freeze(0.05, 0.04) end end,
+	die = function(e) streaks(e) end,
+	tower = function(e) pop(e.x, e.y + 50, "-" .. e.a, C.gold, e.a > 150 and 58 or 42) quake(min(10, e.a / 22)) kick(e.b == 1 and -min(16, e.a / 14) or min(16, e.a / 14), 0) if e.a > 150 then freeze(0.05, 0.05) end if e.b == 1 then red = max(red, min(0.22, e.a / 900)) end end,
+	disc = function(e)
+		quake(22) kick(e.b == 1 and -26 or 26, 8) punch(e.x, 160, e.a == 0 and 0.2 or 0.11) freeze(e.a == 0 and 0.18 or 0.12, e.a == 0 and 1.1 or 0.3)
+		if e.b == 1 then red = 0.8 end
+		shout(e.a == 0 and (e.b == 2 and "call_win" or "call_lose") or e.b == 2 and "call_floor" or "call_hurt", e.b == 2 and C.gold or C.bad, e.a == 0 and 4 or 3)
+		trophy(3 - e.b, e.x)
+	end,
 	boom = function(e) quake(9) punch(e.x, e.y, 0.03) freeze(0.05, 0.05) end, freeze = function(e) punch(e.x, e.y, 0.03) end,
 	ring = function(e) quake(e.a == 2 and 18 or 14) punch(e.x, e.y, 0.06) freeze(0.05, 0.08) end,
 	melee = function(e) if e.a == "brute" or e.a == "guard" or e.a == "giant" then quake(5) freeze(0.05, 0.035) end end,
 	land = function(e) if e.a > 600 then quake(4) end end,
 	bank = function(e) pop(e.x, e.y + 10, "+1", C.good, 34) end,
 	tick = function(e) pop(e.x, e.y + 70, tostring(e.a + 1), C.bad, 48) end,
-	launch = function(e) if e.b == 1 then war.thrown = (war.thrown or 0) + 1 end end,
+	launch = function(e) kick(e.b == 1 and -9 or 5, -3) if e.b == 1 then war.thrown = (war.thrown or 0) + 1 punch(e.x + 200, e.y, 0.018) end end,
 	boss = function() quake(12) end,
 }
 local NOTE = { bigbomb = 1, wind = 1, lift = 1, belt = 1, lowgrav = 1, extra = 3, boss = 2 }
@@ -309,31 +376,51 @@ end
 
 local function draw_hud(dt)
 	local a, c = B.sides[1], B.sides[2]
-	gui.set_text(hud.s1, tostring(war.full - c.discs)) gui.set_text(hud.s2, tostring(war.my_full - a.discs))
+	gui.set_text(hud.s1, tostring(war.full - c.discs - hud.lag[1])) gui.set_text(hud.s2, tostring(war.my_full - a.discs - hud.lag[2]))
+	hud.bump = (hud.bump or 0) * math.exp(-dt * 8)
+	gui.set_scale(hud.board, v3(1 + 0.1 * hud.bump, 1 + 0.1 * hud.bump, 1)) gui.set_euler(hud.board, v3(0, 0, 5 * hud.bump * math.sin(time_ * 40)))
 	local t = max(0, math.ceil(B.left))
 	if B.sandbox then ui.retext(hud.time, T("sandbox"), 32 * u) else gui.set_text(hud.time, string.format("%d:%02d", floor(t / 60), t % 60)) end
 	local late = B.extra or t <= 40 and not B.sandbox
 	gui.set_color(hud.time, late and C.gold or C.text)
+	local beat = t <= 10 and t > 0 and not B.sandbox and 1 + 0.28 * (1 - (B.left % 1 == 0 and 1 or 1 - B.left % 1)) ^ 3 or 1
+	if not B.sandbox then gui.set_scale(hud.time, v3(beat, beat, 1) * (54 * u / 52)) end
 	if late and not st.late then say("n_last") audio.hurry(true) audio.play("horn") end
 	st.late = late
 	if not B.sandbox and t <= 10 and t > 0 and t ~= st.sec then st.sec = t audio.play("drum", 1 + (10 - t) * 0.02) end
 	gui.set_text(hud.event, T("ev", T("ev_" .. B.arena.event), math.ceil(B.next_event)) .. (late and "   " .. T("fast_mana") or ""))
 	for i = 1, 10 do
-		local k = max(0, min(1, a.wind - i + 1))
-		gui.set_alpha(hud.wind[i], k >= 1 and 1 or k * 0.45)
+		local k, g = max(0, min(1, a.wind - i + 1)), hud.gem[i]
+		if g.full ~= nil and (k >= 1) ~= g.full then g.pop = k >= 1 and 0.55 or 0.9 g.out = k < 1 end
+		g.full, g.pop = k >= 1, g.pop * math.exp(-dt * 9)
+		local out = g.out and g.pop > 0.04 -- потраченный самоцвет вспыхивает и гаснет
+		local z = 1 + g.pop
+		gui.set_scale(hud.wind[i], v3(z, z, 1))
+		local l = 1 + g.pop * 1.6
+		gui.set_color(hud.wind[i], v4(l, l, l, out and max(g.pop, k * 0.45) or k >= 1 and 1 or k * 0.45))
 	end
 	gui.set_text(hud.windn, tostring(floor(a.wind)))
 	for i = 1, 4 do
 		local q = hud.card[i]
 		local d = cards.by[B:card(1, i)[1]]
 		if q.shown ~= d.key then
+			if q.shown and st.screen == "battle" then q.deal = 0 audio.play("card", 1.1, 0.6) end
 			q.shown = d.key
 			ui.retext(q.name, tiles.name(d.key), q.w * 0.15, q.w * 0.76) gui.set_text(q.cost, tostring(d.cost))
 		end
 		local ok = a.wind >= d.cost
-		if ok and q.ok == false and st.screen == "battle" then audio.play("tick", 1.2) end
+		if ok and q.ok == false and st.screen == "battle" then audio.play("tick", 1.2) q.lit = 1 end
 		q.ok = ok
-		gui.set_position(q.top, v3(0, forest.draw_card(q.art, d.key, ok, sel == i, dt), 0))
+		q.deal, q.nope, q.lit = min(1, q.deal + dt * 3.2), max(0, q.nope - dt * 3), q.lit * math.exp(-dt * 6)
+		-- новая карта прилетает со стопки, готовая вспыхивает, недоступная мотает головой
+		local e, o = 1 - (1 - q.deal) ^ 3, q.art
+		o.dx, o.dy = (hud.from.x - q.x) * (1 - e) + 14 * u * q.nope * math.sin(time_ * 46), (hud.from.y - q.y) * (1 - e) + 60 * u * math.sin(e * math.pi)
+		o.zoom, o.flash = (0.5 + 0.5 * e) * (1 + 0.09 * q.lit), q.lit
+		o.turn = -26 * (1 - e) * e * 3 + (sel == i and 2.2 * math.sin(time_ * 3.4) or 0)
+		local up = forest.draw_card(o, d.key, ok, sel == i, dt)
+		gui.set_position(q.top, v3(q.x + o.dx, q.y + o.dy + up, 0)) gui.set_scale(q.top, v3(o.zoom, o.zoom, 1)) gui.set_euler(q.top, v3(0, 0, o.turn))
+		local part = min(1, a.wind / d.cost)
+		gui.set_enabled(q.fill, part < 1) gui.set_size(q.fill, v3(max(1, q.w * 0.8 * part), q.h * 0.026, 0))
 		gui.set_alpha(q.gem, ok and 1 or 0.55) gui.set_alpha(q.name, ok and 1 or 0.45) gui.set_alpha(q.cost, ok and 1 or 0.45)
 	end
 	forest.draw_card(hud.next, B:card(1, 5)[1], false, false, 0)
@@ -347,14 +434,16 @@ local function draw_hud(dt)
 		if str ~= "" and war.kind ~= "tutor" then ui.pop(hud.note, 0.7) end
 	end
 	red = red * math.exp(-dt * 3.5)
-	gui.set_alpha(hud.red, red)
+	local weak = a.discs == 1 and a.hp / a.full < 0.4 and not B.over and 0.34 + 0.2 * math.sin(time_ * 5) or 0
+	hud.red(max(red, weak))
+	draw_call(dt)
 end
 
 local function draw_aim()
 	local on = aim and aim.pow > 0.02 and sel
 	forest.aim(B, sel and B:card(1, sel)[1], aim)
 	for _, n in ipairs(hud.dots) do gui.set_enabled(n, false) end
-	gui.set_enabled(hud.mark, false) gui.set_enabled(hud.pull, aim ~= nil and not aim.keys)
+	gui.set_enabled(hud.mark, false) gui.set_enabled(hud.core, false) gui.set_enabled(hud.pull, aim ~= nil and not aim.keys)
 	gui.set_text(hud.powt, on and floor(aim.pow * 100 + 0.5) .. "%" or "")
 	if aim and not aim.keys then
 		local dx, dy = aim.x - aim.x0, aim.y - aim.y0
@@ -369,21 +458,29 @@ local function draw_aim()
 	local d = cards.by[B:card(1, sel)[1]]
 	local pts, hit = B:arc(1, d.key, aim.ang, aim.pow, 160)
 	local col = B:can(1, sel) and C.gold or C.bad
-	for i = 1, min(#pts, #hud.dots) do
+	local run = time_ * 5 % 1 -- точки бегут к месту падения
+	for i = 1, min(#pts - 1, #hud.dots) do
+		local p, q = pts[i], pts[i + 1]
+		local z = 1 + 0.35 * math.max(0, math.sin(time_ * 9 - i * 0.55))
 		gui.set_enabled(hud.dots[i], true)
-		gui.set_position(hud.dots[i], PV(pts[i][1], pts[i][2]))
-		gui.set_color(hud.dots[i], v4(col.x, col.y, col.z, 1 - 0.45 * i / 40))
+		gui.set_position(hud.dots[i], PV(p[1] + (q[1] - p[1]) * run, p[2] + (q[2] - p[2]) * run))
+		gui.set_scale(hud.dots[i], v3(z, z, 1))
+		gui.set_color(hud.dots[i], v4(col.x, col.y, col.z, (1 - 0.45 * i / 40) * (i == 1 and run or 1)))
 	end
 	local e = pts[#pts]
 	if hit then
 		local r = (d.blast or d.reach and d.kind == "spot" and d.reach or d.r) * 2 * s
 		gui.set_enabled(hud.mark, true)
 		gui.set_position(hud.mark, PV(e[1], e[2]))
-		gui.set_size(hud.mark, v3(r, r, 0))
+		local z = 1 + 0.09 * math.sin(time_ * 8)
+		gui.set_size(hud.mark, v3(r * z, r * z, 0))
 		gui.set_color(hud.mark, col)
+		gui.set_enabled(hud.core, true) gui.set_position(hud.core, PV(e[1], e[2])) gui.set_size(hud.core, v3(r * z, r * z, 0)) gui.set_color(hud.core, v4(col.x, col.y, col.z, 0.16))
 	end
 	local x, y = B:sling(1)
-	gui.set_position(hud.powt, PV(x, y) + v3(0, 40 * u, 0))
+	gui.set_position(hud.powt, PV(x, y) + v3(0, 46 * u, 0))
+	local k = (26 + 12 * aim.pow) * u / 52
+	gui.set_scale(hud.powt, v3(k, k, 1)) gui.set_color(hud.powt, aim.pow > 0.97 and C.bad or C.gold)
 end
 
 -- ===================================================================== ЖИЗНЬ
@@ -446,7 +543,7 @@ function update(self, dt)
 	local w, h = window.get_size()
 	if (w ~= W or h ~= H) and w > 10 and h > 10 then
 		fit()
-		if B then field() if st.fight then build_hud() end menu.redraw() end
+		if B then flair.reset() field() if st.fight then build_hud() end menu.redraw() end
 	end
 	bridge.update(dt, state, run)
 	audio.update(dt)
@@ -493,6 +590,8 @@ function update(self, dt)
 			if NOTE[e.id] then say("n_" .. e.id, NOTE[e.id]) end
 		end
 	end
+	time_ = time_ + dt
+	juice.calm = P.data.settings.shake == false
 	forest.update(B, dt * (stop and 0 or slowmo) * speed)
 	if st.fight and st.screen ~= "result" then draw_hud(dt) teach(dt) draw_aim() end
 	for i = #pops, 1, -1 do
@@ -500,19 +599,25 @@ function update(self, dt)
 		q.t = q.t + dt
 		local k = q.t / q.life
 		if k >= 1 then gui.delete_node(q.n) table.remove(pops, i)
-		else gui.set_position(q.n, gui.get_position(q.n) + v3(0, q.vy * dt, 0)) gui.set_alpha(q.n, min(1, 2 - 2 * k)) end
+		else
+			q.vy = q.vy - 420 * s * dt
+			local z = q.k * (q.t < 0.14 and 1.9 - 0.9 * q.t / 0.14 or 1)
+			gui.set_position(q.n, gui.get_position(q.n) + v3(q.vx * dt, q.vy * dt, 0)) gui.set_scale(q.n, v3(z, z, 1)) gui.set_alpha(q.n, min(1, 2.6 - 2.6 * k))
+		end
 	end
-	-- дрожь и наезд
-	shake, zoom = shake * math.exp(-dt * 9), zoom * math.exp(-dt * 3.2)
-	local ox, oy, z = (math.random() - 0.5) * 2 * shake * s, (math.random() - 0.5) * 2 * shake * s, 1 + zoom
+	-- камера: плавная дрожь с поворотом, толчок, наезд
+	shake, zoom, kx, ky = shake * math.exp(-dt * 7), zoom * math.exp(-dt * 3), kx * math.exp(-dt * 10), ky * math.exp(-dt * 10)
+	local function wave(a, b) return math.sin(time_ * a) * 0.6 + math.sin(time_ * b + 1.7) * 0.4 end
+	local ox, oy, turn = shake * s * wave(71, 113) + kx, shake * s * wave(83, 127) + ky, shake * 0.055 * wave(59, 97)
 	for i, n in ipairs({ "back", "field", "units", "front", "fx" }) do
 		local k = i == 1 and 0.4 or 1
-		local zz = 1 + zoom * k
-		gui.set_scale(L[n], v3(zz, zz, 1))
-		gui.set_position(L[n], v3(ox * k + zx * (1 - zz), oy * k + zy * (1 - zz), 0))
+		local zz, a = 1 + zoom * k, math.rad(turn * k)
+		local c, d = math.cos(a) * zz, math.sin(a) * zz
+		gui.set_scale(L[n], v3(zz, zz, 1)) gui.set_euler(L[n], v3(0, 0, turn * k))
+		gui.set_position(L[n], v3(ox * k + zx - (c * zx - d * zy), oy * k + zy - (d * zx + c * zy), 0))
 	end
 	if B.over then
-		if st.screen == "battle" and ((B.after or 0) > 1.3 or st.quick) then finish()
+		if st.screen == "battle" and ((B.after or 0) > (B.winner == 1 and 2.1 or 1.3) or st.quick) then finish()
 		elseif not st.fight and st.screen ~= "wait" and (B.after or 0) > 2.5 then demo(st.arena) field() menu.redraw() end
 	end
 end
@@ -520,7 +625,7 @@ end
 local function fire()
 	if aim and sel and aim.pow > 0.08 and war.ready <= 0 then
 		if B:launch(1, sel, aim.ang, aim.pow) then sel = nil st.auto_aim = nil portal.gameplay_start()
-		else note = { s = T(B.sides[1].wind < cards.by[B:card(1, sel)[1]].cost and "no_mana" or "not_ready"), t = 0.9 } audio.play("deny") end
+		else note = { s = T(B.sides[1].wind < cards.by[B:card(1, sel)[1]].cost and "no_mana" or "not_ready"), t = 0.9 } audio.play("deny") hud.card[sel].nope = 1 end
 	end
 	aim = nil
 end

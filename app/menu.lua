@@ -1,5 +1,5 @@
 -- Меню: главная, карты, лавка, поход, лига и окна поверх них. Всё рисуется заново из данных игрока: M.redraw().
-local ui, forest, tiles = require("app.ui"), require("app.forest"), require("app.tiles")
+local ui, forest, tiles, flair = require("app.ui"), require("app.forest"), require("app.tiles"), require("app.flair")
 local cards, arenas, E, CAMP = require("src.data.cards_db"), require("src.data.arenas_db").list, require("src.data.economy_db"), require("src.data.campaign_db")
 local P, goods, prog, shop, clock = require("src.meta.profile"), require("src.meta.goods"), require("src.meta.progress"), require("src.meta.shop"), require("src.meta.clock")
 local portal, iap, audio, i18n = require("src.platform.portal"), require("src.platform.iap"), require("src.platform.audio"), require("src.platform.i18n")
@@ -31,12 +31,34 @@ function M.toast(str, color, icon, dx, add)
 	for _, q in ipairs({ t, back }) do gui.animate(q, "color.w", 0, gui.EASING_INQUAD, 0.35, 1.6) gui.animate(q, "outline.w", 0, gui.EASING_INQUAD, 0.3, 1.6) end
 end
 
+--- Кошелёк показывает прежнее число, монеты летят в него, счёт догоняет.
+local purses = {}
+local function pour(got)
+	local x, y = 0, ui.VH * 0.52
+	local list = { { "i_coin", got.gold or 0 }, { "i_ruby", got.rubies or 0 }, { "i_cup", got.cups or 0 } }
+	for i, q in ipairs(list) do
+		local p = purses[q[1]]
+		if q[2] > 0 and p then
+			local from = p.v - q[2]
+			gui.set_text(p.txt, i18n.num(from))
+			flair.fly(q[1], math.min(14, 5 + math.floor(math.log(q[2] + 1) * 1.3)), x + (i - 2) * 130, y, p.x, p.y, function(f)
+				if purses[q[1]] ~= p then return end
+				gui.set_text(p.txt, i18n.num(math.floor(from + q[2] * f + 0.5)))
+				gui.set_scale(p.n, v3(1.16, 1.16, 1)) gui.animate(p.n, "scale", v3(1, 1, 1), gui.EASING_OUTBACK, 0.22)
+				flair.burst(p.x, p.y, { n = 2, v = 260, size = 30, life = 0.4 })
+				audio.play("tick", 1 + f * 0.7, 0.5)
+			end)
+		end
+	end
+end
+
 --- Показать полученное: монеты строкой, карты и сундуки по одной.
 function M.reward(out, after)
 	if not out then return end
 	save()
 	if out.chest or #out.cards > 0 or out.wild then M.open("loot", { out = out, after = after }) return end
 	audio.play(out.rubies > 0 and "gems" or "coins")
+	M.due = { gold = out.gold, rubies = out.rubies }
 	M.redraw()
 	local two = out.gold > 0 and out.rubies > 0
 	if two or out.gold > 0 then M.toast("+" .. i18n.num(out.gold), C.gold, "i_coin", two and -120 or 0) end
@@ -128,6 +150,7 @@ function PAGE.home()
 			show() every(show)
 			if st == "ready" then
 				gui.set_color(bg, v4(1.25, 1.2, 0.95, 1))
+				gui.move_above(flair.rays(g, 0, w * 0.1, w * 0.62, C.gold, 0.3), bg)
 				gui.animate(pic, "euler.z", 5, gui.EASING_INOUTSINE, 0.18, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
 			elseif st == "open" then ui.pic(g, "i_clock", w * 0.36, w * 0.32, 46) end
 			ui.hot("chest" .. k, x, cy, w, w * 0.94, function()
@@ -141,7 +164,8 @@ function PAGE.home()
 	-- в бой
 	local bx, by, bw, bh = tall and 0 or 452, tall and 580 or 214, tall and 560 or 410, tall and 176 or 150
 	local fight = ui.button(L.menu, "fight", bx, by, bw, bh, { img = "f_gold", label = T("fight"), icon = "i_swords", size = bh * 0.42, icon_h = bh * 0.62 }, function() M.play({ kind = "cups" }) end)
-	gui.animate(fight, "scale", v3(1.03, 1.03, 1), gui.EASING_INOUTSINE, 0.9, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
+	gui.animate(fight, "scale", v3(1.035, 1.035, 1), gui.EASING_INOUTSINE, 0.8, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
+	flair.shine(fight, bw, bh)
 	-- кнопки по краям
 	local ex, ey = ui.VW / 2 - (tall and 84 or 92), ui.VH - (tall and 420 or 200)
 	side_button("tasks", -ex, ey, "i_scroll", T("tasks"), prog.tasks_ready(), function() M.open("tasks") end)
@@ -499,6 +523,10 @@ function POP.card(a)
 			save()
 			audio.play("upgrade")
 			M.redraw()
+			local col = C.rare[q.rar]
+			flair.glare(col, 0.22) flair.wave(cx, cy + ty, 330, v4(col.x, col.y, col.z, 0.9), 0.5) flair.wave(cx, cy + ty, 210, v4(1, 1, 1, 0.8), 0.35)
+			flair.burst(cx, cy + ty, { n = 26, v = 760, size = 54, colors = { col, C.gold, C.white }, life = 0.9 })
+			flair.burst(cx, cy + ty - 120, { n = 12, v = 520, size = 22, color = C.gold, id = "glow", g = 340, dir = 1.57, arc = 1.6, life = 1.1 })
 			M.toast(tower and T("tower_up", (P.tower())) or tiles.name(key) .. ". " .. T("upgraded", d.lv[key]), tower and C.gold or C.good, tower and "i_lg4" or nil)
 			if tower then audio.play("new_card") end
 		end)
@@ -550,7 +578,7 @@ function POP.loot(a)
 		if out.wild then a.items[#a.items + 1] = { wild = out.wild } end
 		for _, c in ipairs(out.cards) do a.items[#a.items + 1] = { c = c } end
 	end
-	local shade = ui.box(L.pop, 0, ui.VH / 2, ui.VW + 40, ui.VH + 40, "white", hex("0c0812", 0.6))
+	ui.box(L.pop, 0, ui.VH / 2, ui.VW + 40, ui.VH + 40, "white", hex("0c0812", 0.6))
 	local cy, tall = ui.VH * 0.56, ui.tall
 	local q = a.items[a.step]
 	local function go()
@@ -559,6 +587,7 @@ function POP.loot(a)
 		if a.step > #a.items + (#a.items > 1 and 1 or 0) then
 			if P.data.tutorial == 1 then P.data.tutorial = 2 save() end
 			local after = a.after
+			M.due = { gold = out.gold, rubies = out.rubies }
 			M.close()
 			if after then after() end
 			return
@@ -569,8 +598,11 @@ function POP.loot(a)
 	ui.hot("shade", 0, ui.VH / 2, 9000, 9000, go, nil, { sound = false })
 	local chest = out.chest or a.chest
 	if a.step == 0 then
+		flair.rays(L.pop, 0, cy, 520, ({ C.text, C.me, C.rare[3], C.gold })[chest] or C.gold, 0.3)
 		local g = ui.pic(L.pop, "i_chest" .. chest, 0, cy + 500, 380)
 		gui.animate(g, "position.y", cy, gui.EASING_OUTBOUNCE, 0.6)
+		gui.animate(g, "scale", v3(1.06, 0.95, 1), gui.EASING_INOUTSINE, 0.27, 0.7, nil, gui.PLAYBACK_LOOP_PINGPONG)
+		if a.said ~= 0 then flair.wait(0.24, function() flair.burst(0, cy - 150, { n = 14, v = 480, size = 120, id = "puff", solid = true, color = v4(0.55, 0.5, 0.46, 0.5), g = 0, drag = 3, dir = 0, arc = 0.5 }) flair.burst(0, cy - 150, { n = 14, v = 480, size = 120, id = "puff", solid = true, color = v4(0.55, 0.5, 0.46, 0.5), g = 0, drag = 3, dir = 3.14, arc = 0.5 }) end) end
 		gui.animate(g, "euler.z", 4, gui.EASING_INOUTSINE, 0.09, 0.7, nil, gui.PLAYBACK_LOOP_PINGPONG)
 		ui.text(L.pop, 0, cy + 320, T("chest" .. chest), 52, C.gold)
 		ui.text(L.pop, 0, cy - 300, T("tap_open"), 44, C.good)
@@ -581,25 +613,36 @@ function POP.loot(a)
 	a.said = a.step
 	if q then
 		if chest then
-			local g = ui.pic(L.pop, "i_open" .. chest, 0, cy - (tall and 470 or 330), tall and 300 or 250)
-			if fresh and a.step == 1 then ui.pop(g, 0.7) audio.play("chest") end
+			local g = ui.pic(L.pop, "i_open" .. chest, 0, cy - (tall and 480 or 352), tall and 290 or 212)
+			if fresh then ui.pop(g, a.step == 1 and 0.7 or 0.88) end
+			if fresh and a.step == 1 then
+				audio.play("chest") flair.glare(C.gold, 0.35)
+				flair.wave(0, cy - 200, 520, v4(1, 0.85, 0.5, 0.9), 0.5)
+			end
 			local left = #a.items - a.step
 			if left > 0 then ui.text(L.pop, 190, cy - (tall and 480 or 340), "x" .. left, 46, C.text) end
 		end
 		local rar = q.c and cards.by[q.c[1]].rar or q.wild and q.wild[1] or 0
-		local glow = ui.box(L.pop, 0, cy, 620, 620, "round", rar > 0 and v4(C.rare[rar].x, C.rare[rar].y, C.rare[rar].z, 0.13) or hex("ffc860", 0.13))
-		gui.animate(glow, "scale", v3(1.12, 1.12, 1), gui.EASING_INOUTSINE, 0.8, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
+		local col = rar > 0 and C.rare[rar] or C.gold
+		local big = q.c and q.c[3] or rar == 3
+		flair.rays(L.pop, 0, cy + 30, big and 760 or 540, col, big and 0.5 or 0.3)
 		local n = ui.hold(L.pop, 0, cy)
 		if q.c then
 			tiles.card(n, "pop", 0, 40, 330, q.c[1], { count = "x" .. q.c[2], progress = not q.c[3] })
 			if q.c[3] then
 				ui.text(n, 0, 300, T("new_card"), 58, C.gold)
-				ui.para(n, 0, -220, tiles.info(q.c[1]), 32, C.text, math.min(800, ui.VW - 80))
+				ui.para(n, 0, -205, tiles.info(q.c[1]), 32, C.text, math.min(800, ui.VW - 80))
 			else ui.text(n, 0, 290, T("rar" .. rar), 38, C.rare[rar]) end
 		else prize(n, 0, 0, 340, q, C.gold) end
 		if fresh then
-			gui.set_position(n, v3(0, cy - 260, 0)) gui.set_scale(n, v3(0.3, 0.3, 1))
-			gui.animate(n, "position", v3(0, cy, 0), gui.EASING_OUTBACK, 0.32) gui.animate(n, "scale", v3(1, 1, 1), gui.EASING_OUTBACK, 0.34)
+			gui.set_position(n, v3(0, cy - (chest and tall and 420 or chest and 300 or 260), 0)) gui.set_scale(n, v3(0.02, 0.35, 1)) gui.set_euler(n, v3(0, 0, -10))
+			gui.animate(n, "position", v3(0, cy, 0), gui.EASING_OUTBACK, 0.36) gui.animate(n, "scale.y", 1, gui.EASING_OUTBACK, 0.36) gui.animate(n, "scale.x", 1, gui.EASING_OUTBACK, 0.3, 0.1) gui.animate(n, "euler.z", 0, gui.EASING_OUTBACK, 0.4)
+			if chest then flair.burst(0, cy - (tall and 420 or 280), { n = 12, v = 900, size = 44, colors = { col, C.gold }, dir = 1.57, arc = 1.3, life = 0.8 }) end
+			flair.wait(0.2, function()
+				flair.wave(0, cy + 30, big and 460 or 300, v4(col.x, col.y, col.z, 0.8), 0.45)
+				flair.burst(0, cy + 30, { n = big and 30 or 14, v = big and 900 or 560, size = big and 60 or 40, colors = { col, C.gold, C.white }, life = big and 1.1 or 0.7 })
+				if big then flair.glare(col, 0.2) end
+			end)
 			audio.play(q.c and (q.c[3] and "new_card" or "card" .. rar) or q.gold and "coins" or q.rubies and "gems" or "card2")
 		end
 	else
@@ -756,7 +799,7 @@ function POP.arena(a)
 	ui.text(n, 0, -100, T("arena_cards"), 30, C.gold, nil, ui.VW - 60)
 	for i, k in ipairs(list) do tiles.card(n, "pop", (i - (#list + 1) / 2) * 220, -260, 190, k, {}) end
 	ui.text(L.pop, 0, tall and 150 or 46, T("tap_next"), 28, C.dim)
-	if M.fresh_pop then ui.pop(n, 0.6) audio.play("new_card") end
+	if M.fresh_pop then ui.pop(n, 0.6) audio.play("new_card") flair.glare(C.gold, 0.25) flair.wave(0, ui.VH * 0.7, 620, v4(1, 0.85, 0.5, 0.8), 0.6) flair.confetti(50) end
 end
 
 --- Итог боя. a: { kind, win, draw, r (что начислено), floors, stage, again }
@@ -764,13 +807,26 @@ function POP.result(a)
 	local r, tall = a.r, ui.tall
 	local n, w, h, cy = window(tall and 940 or 1040, tall and 1080 or 760, nil, { lock = true })
 	local col = a.win and C.gold or a.draw and C.text or C.bad
-	ui.frame(n, "f_ribbon", 0, h / 2 + 4, w * 0.8, 130, 2.1)
-	ui.text(n, 0, h / 2 + 10, T(a.win and "win" or a.draw and "draw" or "lose"), 64, col, nil, w * 0.55)
+	if a.win then gui.move_below(flair.rays(L.pop, 0, cy + h / 2 - 20, tall and 760 or 820, C.gold, 0.42), n) end
+	local head = ui.hold(n, 0, 0)
+	ui.frame(head, "f_ribbon", 0, h / 2 + 4, w * 0.8, 130, 2.1)
+	if M.fresh_pop then
+		gui.set_position(head, v3(0, 160, 0)) gui.animate(head, "position.y", 0, gui.EASING_OUTBOUNCE, 0.55, 0.1)
+		if a.win then
+			flair.confetti(80)
+			flair.wait(0.3, function() flair.wave(0, cy + h / 2, 560, v4(1, 0.85, 0.5, 0.8), 0.5) for i = -1, 1, 2 do flair.burst(i * w * 0.36, cy + h / 2, { n = 16, v = 760, size = 50, colors = { C.gold, C.white }, dir = 1.57 + i * -0.5, arc = 1.4 }) end end)
+		end
+	end
+	ui.text(head, 0, h / 2 + 10, T(a.win and "win" or a.draw and "draw" or "lose"), 64, col, nil, w * 0.55)
 	local y = h / 2 - 130
 	if a.kind == "march" then
 		for i = 1, 3 do
 			local s = ui.pic(n, i <= r.stars and "i_star" or "i_star0", (i - 2) * 170, y - (i == 2 and -14 or 14), i == 2 and 150 or 124)
-			if M.fresh_pop and i <= r.stars then ui.pop(s, 0.1, 0.25 + i * 0.22) timer.delay(0.3 + i * 0.22, false, function() audio.play("star", 0.9 + i * 0.12) end) end
+			if M.fresh_pop and i <= r.stars then
+				local sy = cy + y - (i == 2 and -14 or 14)
+				ui.pop(s, 0.1, 0.25 + i * 0.3)
+				flair.wait(0.42 + i * 0.3, function() audio.play("star", 0.9 + i * 0.12) flair.wave((i - 2) * 170, sy, 170, v4(1, 0.85, 0.5, 0.9), 0.4) flair.burst((i - 2) * 170, sy, { n = 14, v = 620, size = 42, colors = { C.gold, C.white } }) end)
+			end
 		end
 		y = y - 130
 	end
@@ -785,7 +841,14 @@ function POP.result(a)
 		local g = ui.hold(n, (i - (#cells + 1) / 2) * 226, y - 40)
 		ui.frame(g, "f_slot", 0, 0, 212, 190, 0.8)
 		ui.pic(g, q.icon, 0, q.s and 22 or 0, q.s and 90 or 120, true)
-		if q.s then ui.text(g, 0, -58, q.s, 40, q.c) end
+		if q.s then
+			local t = ui.text(g, 0, -58, q.s, 40, q.c)
+			local num = tonumber((q.s:gsub("+", "")))
+			if M.fresh_pop and num and num > 2 then -- число набегает
+				gui.set_text(t, "+0")
+				for j = 1, 12 do flair.wait(0.3 + i * 0.15 + j * 0.045, function() pcall(gui.set_text, t, j == 12 and q.s or "+" .. math.floor(num * j / 12)) if j % 3 == 0 then audio.play("tick", 1 + j * 0.04, 0.4) end end) end
+			end
+		end
 		if M.fresh_pop then ui.pop(g, 0.3, 0.15 * i) end
 	end
 	y = y - 160
@@ -799,7 +862,7 @@ function POP.result(a)
 	local by = cy - h / 2 + 92
 	local ad = portal.rewarded_supported() and goods.ads_left() > 0 and not a.used
 	local bw = tall and w - 120 or w / 2 - 60
-	local function leave() local gift = r.gift M.pop = nil a.done(gift) end
+	local function leave() local gift = r.gift M.pop = nil M.due = { gold = r.gold, rubies = r.rubies, cups = a.kind == "cups" and r.cups or 0 } a.done(gift) end
 	local extra
 	if ad and a.kind == "cups" and r.cups < 0 then extra = { "cups_back", "cups", function() prog.save_cups(r) end }
 	elseif ad and a.win and r.gold >= 10 then extra = { "gold3", "gold", function() P.data.gold = P.data.gold + r.gold * 2 r.gold = r.gold * 3 audio.play("coins") end } end
@@ -823,7 +886,7 @@ local function chrome()
 	local function purse(px, w, icon, v, color)
 		local q = ui.hold(L.menu, px, y)
 		ui.frame(q, "f_bar", 0, 0, w, 58, 1.2) ui.pic(q, icon, -w / 2 + 16, 0, 60, true)
-		ui.text(q, w / 2 - 20, 0, i18n.num(v), 29, color, "e", w - 74)
+		purses[icon] = { n = q, x = px, y = y, v = v, txt = ui.text(q, w / 2 - 20, 0, i18n.num(v), 29, color, "e", w - 74) }
 		return q
 	end
 	local cup = purse(left + 360, 170, "i_cup", d.cups, C.gold)
@@ -857,7 +920,14 @@ function M.redraw()
 	if not M.fight then
 		L.menu = ui.layer("menu")
 		if M.page ~= "home" then ui.box(L.menu, 0, ui.VH / 2, ui.VW + 40, ui.VH + 40, "white", hex("100c14", M.page == "march" and 0.35 or 0.74)) end
+		local base = L.menu
+		L.menu = ui.hold(base) -- страница въезжает, верх и низ стоят на месте
 		PAGE[M.page]()
+		if M.slide then
+			gui.set_position(L.menu, v3(M.slide * 130, 0, 0)) gui.animate(L.menu, "position.x", 0, gui.EASING_OUTCUBIC, 0.26)
+			M.slide = nil
+		end
+		L.menu = base
 		chrome()
 		guide()
 	else L.menu = ui.layer("menu") if M.hud_buttons then M.hud_buttons() end end
@@ -869,11 +939,18 @@ function M.redraw()
 		M.fresh_pop = false
 	end
 	L.top = ui.layer("top") toasts = {}
+	flair.top()
+	if M.due and not M.fight and not M.pop then local q = M.due M.due = nil pour(q) end
 end
 function M.show(page)
 	if page ~= "cards" then swap = nil end
 	if page == "league" then boards.league = nil end
 	if page ~= "march" then chapter, stage_at = nil, nil end
+	if page ~= M.page then
+		local at = {}
+		for i, q in ipairs(NAV) do at[q[1]] = i end
+		M.slide = (at[page] or 3) > (at[M.page] or 3) and 1 or -1
+	end
 	M.page, M.pop = page, nil
 	M.scene(page == "march" and math.ceil(prog.stage() / 5) or P.arena())
 	M.redraw()
@@ -883,6 +960,7 @@ function M.close() M.pop = nil M.redraw() if M.on_close then M.on_close() end en
 local wait = 0
 function M.update(dt)
 	tiles.update(dt)
+	flair.update(dt)
 	wait = wait - dt
 	if wait <= 0 then wait = 0.25 local list = tick for _, q in ipairs(list) do if list ~= tick then break end q.fn() end end
 end

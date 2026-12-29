@@ -1,8 +1,8 @@
 -- Как выглядит бой: бойцы, башни, арены, частицы, рогатка, карты. Правила в src/sim, здесь только показ.
 -- Боец собран из частей с суставами, движение считается каждый кадр. Всё внутри мира меряется единицами поля.
 local battle, cards = require("src.sim.battle"), require("src.data.cards_db")
-local P, life, files = require("app.forest_parts"), require("app.life"), require("src.platform.files")
-local M = {}
+local P, life, files, juice = require("app.forest_parts"), require("app.life"), require("src.platform.files"), require("app.juice")
+local M = { thud = function() end } -- thud(сила): тяжёлое упало, экран игры отвечает дрожью и звуком
 local v3, v4 = vmath.vector3, vmath.vector4
 local sin, cos, abs, min, max, rnd = math.sin, math.cos, math.abs, math.min, math.max, math.random
 local function hex(s, a) return v4(tonumber(s:sub(1, 2), 16) / 255, tonumber(s:sub(3, 4), 16) / 255, tonumber(s:sub(5, 6), 16) / 255, a or 1) end
@@ -124,19 +124,29 @@ end
 --- Новый размер экрана или новый бой. L — слои экрана.
 function M.fit(L, w, h, k, ku, x, y)
 	W, H, s, u, fx, fy = w, h, k, ku, x, y
-	world = { back = plane(L.back), field = plane(L.field), shade = plane(L.units), units = plane(L.units), front = plane(L.front), fx = plane(L.fx) }
+	world = { back = plane(L.back), field = plane(L.field), shade = plane(L.units), units = plane(L.units), front = plane(L.front) }
+	local dark = hold(L.fx)
+	world.fx = plane(L.fx)
+	juice.fit(M.tools, world, w, h, L.fx)
+	juice.edge(dark, w, h, v4(0.02, 0.01, 0.05, 1))(0.5)
 	parts, views, ambient, broom, sling = {}, {}, {}, nil, nil
 end
 
 -- ================================================================ ЧАСТИЦЫ
 local function part(id, x, y, o)
-	if #parts > (o.on and 170 or 260) then return end -- бою частицы нужнее, чем фону
+	if #parts > (o.on and 190 or 330) then return end -- бою частицы нужнее, чем фону
 	local z = o.size * (0.7 + 0.6 * rnd())
 	local n = img(o.on or world.fx, id, x, y, z, z * (o.flat or 1), o.color)
 	if o.add then gui.set_blend_mode(n, gui.BLEND_ADD) end
 	local a, v = (o.dir or 1.57) + (rnd() - 0.5) * (o.arc or 6.28), o.v * (0.4 + 0.8 * rnd())
 	parts[#parts + 1] = { n = n, x = x, y = y, vx = cos(a) * v + (o.wind or 0), vy = sin(a) * v, g = o.g or 0, a = rnd() * 360, w = (o.spin or 0) * (rnd() - 0.5) * 2, t = 0, life = o.life * (0.7 + 0.6 * rnd()), grow = o.grow or 0, alpha = o.color and o.color.w or 1, drag = o.drag or 0, floor = o.floor }
-	if o.lie then parts[#parts].a = math.deg(a) - 90 end
+	if o.lie then parts[#parts].a = math.deg(a) - 90 elseif o.up then parts[#parts].a = (rnd() - 0.5) * 24 end
+end
+local function streak(x, y, a, w, h, color, life)
+	if #parts > 300 then return end
+	local n = img(world.fx, "streak", x, y, w, h, color)
+	gui.set_blend_mode(n, gui.BLEND_ADD) gui.set_euler(n, v3(0, 0, a))
+	parts[#parts + 1] = { n = n, x = x, y = y, vx = 0, vy = 0, g = 0, a = a, w = 0, t = 0, life = life, grow = -0.55, alpha = color.w, drag = 0 }
 end
 local function burst(id, x, y, n, o) for _ = 1, n do part(id, x + (rnd() - 0.5) * (o.wide or 0), y + (rnd() - 0.5) * (o.tall or o.wide or 0), o) end end
 local function dust(x, y, n, z) burst("puff", x, y, n, { v = 70, size = z or 60, life = 0.7, color = v4(0.52, 0.47, 0.42, 0.55), grow = 0.9, spin = 60, drag = 2, wide = 30, dir = 1.57, arc = 3.4 }) end
@@ -185,7 +195,7 @@ local function unit(parent, key, side)
 	local q = LOOK[key]
 	local kind, J = q[1], P.joints[q[1]]
 	local f = cards.by[key].r
-	local v = { key = key, kind = kind, style = q[3], turn = q[5], feet = f, p = {}, n = {}, tone = {}, ph = rnd() * 6, sq = 0, sqv = 0, arm = 0, spin = 0, air = true, blink = 1 + rnd() * 3 }
+	local v = { key = key, kind = kind, style = q[3], turn = q[5], feet = f, p = {}, n = {}, tone = {}, ph = rnd() * 6, sq = 0, sqv = 0, tilt = 0, tiltv = 0, age = 0, arm = 0, spin = 0, air = true, blink = 1 + rnd() * 3 }
 	v.root = hold(parent)
 	v.body = hold(v.root, 0, -f)
 	local team = kind == "cauldron" and "a" or TEAM[side] or "a"
@@ -308,12 +318,16 @@ local function animate(v, q, dt)
 	v.ph = v.ph + dt * (1.2 + min(12, abs(q.vx) * 0.05))
 	v.sqv = v.sqv + (-260 * v.sq - 13 * v.sqv) * dt
 	v.sq = max(-0.35, min(0.4, v.sq + v.sqv * dt))
+	local h = min(dt, 0.03)
+	v.tiltv = v.tiltv + (-340 * v.tilt - 13 * v.tiltv) * h
+	v.tilt = max(-24, min(24, v.tilt + v.tiltv * h))
 	local soft = SOFTNESS[v.kind] or 0.25
 	local wind = not q.air and q.atk > 0.35 and q.cd < 0.3 and abs(q.vx) < 25
 	local x, y, lean, sx, sy = POSE[v.style](v, q, dt, v.ph, min(1, abs(q.vx) / 60), wind)
+	if q.air and not v.turn then local z = min(0.13, abs(q.vy) / 6500) sx, sy = sx * (1 - z), sy * (1 + z) end -- в полёте вытягивается
 	gui.set_scale(v.body, v3(sx * (1 + v.sq * soft), sy * (1 - v.sq * soft), 1))
 	gui.set_position(v.body, v3(x, y - v.feet, 0))
-	rot(v.body, lean)
+	rot(v.body, lean + v.tilt)
 end
 local function paint(v, c, a)
 	for i, n in ipairs(v.n) do local t = v.tone[i] gui.set_color(n, v4(c.x * t, c.y * t, c.z * t, a or 1)) end
@@ -343,7 +357,7 @@ local function trail(v, q, g, dt)
 	elseif k == "mimic" and rnd() < dt * 2 then part("spark", q.x + (rnd() - 0.5) * 50, q.y + 10, { v = 20, size = 22, life = 0.6, color = hex("ffd27a"), add = true, spin = 200 }) end
 end
 
-local HURT, COLD, STUN = v4(1, 0.5, 0.42, 1), v4(0.5, 0.8, 1, 1), v4(0.78, 0.74, 0.86, 1)
+local FLASH, HURT, COLD, STUN = v4(3, 3, 2.8, 1), v4(1.15, 0.5, 0.42, 1), v4(0.5, 0.8, 1, 1), v4(0.78, 0.74, 0.86, 1)
 function M.units(B, dt)
 	local seen = {}
 	for _, q in ipairs(B.units) do
@@ -364,12 +378,15 @@ function M.units(B, dt)
 			end
 			views[q.id] = v
 		end
+		v.q = q
 		gui.set_position(v.root, v3(q.x, q.y + (v.bolt and 0 or q.r * (v.size - 1)), 0))
 		if v.bolt then
 			part("glow", q.x, q.y, { v = 26, size = 26, life = 0.28, color = GLOW[q.side] and v4(GLOW[q.side].x, GLOW[q.side].y, GLOW[q.side].z, 0.6) or WHITE, add = true, grow = -0.6 })
 		else
 			local z = q.r / (q.d.r or q.r) * v.size
-			gui.set_scale(v.root, v3(z * q.dir, z, 1))
+			v.age = v.age + dt
+			local born = v.age < 0.16 and 0.55 + 0.45 * v.age / 0.16 or 1
+			gui.set_scale(v.root, v3(z * q.dir * born, z * born, 1))
 			local g = B:floor(q.x)
 			local up = max(0, q.y - q.r - g)
 			local a = math.deg(q.ang % 6.2832 > 3.1416 and q.ang % 6.2832 - 6.2832 or q.ang % 6.2832)
@@ -379,12 +396,17 @@ function M.units(B, dt)
 			elseif v.kind == "bat" or v.kind == "cauldron" or v.kind == "ram" then rot(v.root, 0)
 			else rot(v.root, a * min(1, up / 110)) end -- у земли встаёт на ноги, чтобы шляпа не ушла в траву
 			if v.air and not q.air then v.sqv = v.sqv + min(9, abs(v.vy or 0) / 110) end
-			if q.hurt < 0.03 then v.sqv = v.sqv + 1.6 end
+			if q.hurt < 0.03 then v.sqv, v.tiltv = v.sqv + 1.6, v.tiltv + 75 end
 			v.air, v.vy = q.air, q.vy
 			local still = q.froze > 0
 			animate(v, q, still and 0 or dt)
-			if not still then trail(v, q, g, dt) end
-			local c = q.hurt < 0.09 and HURT or still and COLD or q.stun > 0 and q.kind ~= "bomb" and STUN or WHITE
+			if not still then
+				trail(v, q, g, dt)
+				v.lag = (v.lag or 0) - dt
+				if q.air and v.lag <= 0 and v.kind ~= "bat" and q.vx * q.vx + q.vy * q.vy > 300000 then v.lag = 0.022 juice.streak(q.x, q.y, q.vx, q.vy, q.r, GLOW[q.side] or BREW) end
+			end
+			juice.state(v, q, min(q.r * 2.4, bounds(q.key).top * z))
+			local c = q.hurt < 0.05 and FLASH or q.hurt < 0.14 and HURT or still and COLD or q.stun > 0 and q.kind ~= "bomb" and STUN or WHITE
 			if v.c ~= c then v.c = c paint(v, c) end
 			gui.set_position(v.shade, v3(q.x, g + 1, 0))
 			local k = max(0.35, 1 - up / 700)
@@ -408,7 +430,8 @@ function M.units(B, dt)
 	end
 	for id, v in pairs(views) do
 		if not seen[id] then
-			gui.delete_node(v.root)
+			juice.forget(v)
+			if v.dead then if v.orb then gui.set_enabled(v.orb, false) end juice.bury(v) else gui.delete_node(v.root) end
 			if v.shade then gui.delete_node(v.shade) gui.delete_node(v.bar) end
 			if v.bub then gui.delete_node(v.bub) end
 			views[id] = nil
@@ -437,6 +460,14 @@ function M.place(key)
 	end
 	life.build(o.art, world.back, { hold = hold, img = img, light = light, part = part, rot = rot, hex = hex, unit = unit, paint = paint, animate = animate }, night)
 	for i = 1, 3 do ambient[#ambient + 1] = { mist = sheet(world.back, "mist", 0, 190 + i * 30, hex(o.mist, 0.3)), x = i * 900, v = 14 + i * 7, y = 40 + i * 42 } end
+	if H > W then -- ниже среза земля повторяется вверх ногами и темнеет: швов нет, пустоты тоже
+		local deep = q.ground[2] - q.ground[1]
+		for i = 1, 2 do
+			local c = i == 1 and 0.3 or 0.2
+			local n = sheet(world.field, "ground", q.ground[1] - i * deep + i * 2, q.ground[2] - i * deep + i * 2, v4(c, c, c * 1.06, 1))
+			if i == 1 then gui.set_scale(n, v3(1, -1, 1)) end
+		end
+	end
 	sheet(world.field, "ground", q.ground[1], q.ground[2])
 	sheet(world.field, "turf", q.turf[1], q.turf[2])
 	if H > W then -- вертикальный экран: снимок плавно уходит в цвет неба и земли
@@ -450,7 +481,9 @@ function M.place(key)
 		local top = { q.top[1] * night.x, q.top[2] * night.y, q.top[3] * night.z }
 		fade(world.back, 520, 922, top)
 		if (H - fy) / s > 1300 then life.sky((H - fy) / s, top) end
-		fade(world.field, q.ground[1] + 190, q.ground[1] - 2, q.low)
+		local under = gui.new_box_node(v3(960, q.ground[1] - 2 * (q.ground[2] - q.ground[1]) - 2996, 0), v3(9000, 6000, 0))
+		gui.set_color(under, v4(q.low[1], q.low[2], q.low[3], 1)) gui.set_parent(under, world.field, false)
+		fade(world.field, q.ground[1] + 60, q.ground[1] - 2 * (q.ground[2] - q.ground[1]) + 2, q.low)
 	end
 	if key == "belt" then for i = 0, 15 do ambient[#ambient + 1] = { roll = img(world.field, "roller_a", 585 + i * 50, -25, 50, 50), a = i * 40 } end end
 	if key == "water" then -- вода спереди полосами по откосу ямы
@@ -463,6 +496,7 @@ function M.place(key)
 	end
 	if key == "jelly" then ambient.jelly = light(world.field, 960, -6, 230, PURPLE, 0.3) end
 	if key == "hill" then ambient.veil = gui.new_box_node(v3(960, 440, 0), v3(9000, 6000, 0)) gui.set_color(ambient.veil, v4(0.45, 0.2, 0.7, 0)) gui.set_parent(ambient.veil, world.back, false) end
+	world.grass = hold(world.front)
 	sheet(world.front, "front", q.front[1], q.front[2])
 	ambient[#ambient + 1] = { mist = sheet(world.front, "mist", 0, 150, hex(o.mist, 0.2)), x = 300, v = -22, y = 34 }
 	for i = 1, o.few or 26 do
@@ -471,8 +505,10 @@ function M.place(key)
 	end
 end
 
-function M.field(L, B)
+--- fresh: бой только начался, этажи падают на место с неба.
+function M.field(L, B, fresh)
 	M.place(B.arena.key)
+	juice.plant(place.art, B)
 	-- башни
 	towers = {}
 	for i = 1, 2 do
@@ -485,7 +521,8 @@ function M.field(L, B)
 		q.body = hold(q.root)
 		for k = 1, 3 do
 			local id = "floor" .. k .. "_" .. TEAM[i]
-			local f = { n = hold(q.body), y = battle.BASE + (k - 1) * battle.DISC, v = 0 }
+			local f = { n = hold(q.body), id = id, y = battle.BASE + (k - 1) * battle.DISC, v = 0 }
+			if fresh then f.y, f.v = f.y + 560 + k * 300 + i * 70, -300 end
 			f.sprite = img(f.n, id, P[id].x, P[id].y)
 			local g = ({ { 43, 40, 60 }, { -27, 46, 74 }, { -2, 50, 62 } })[k]
 			f.light = light(f.n, g[1], g[2], g[3], hex("ffa040"), 0.4)
@@ -495,9 +532,7 @@ function M.field(L, B)
 		img(q.sling, "sling_" .. TEAM[i], P["sling_" .. TEAM[i]].x, P["sling_" .. TEAM[i]].y)
 		q.kick, q.kickv = 0, 0
 		if B.sides[i].discs < 3 then for _ = B.sides[i].discs + 1, 3 do gui.delete_node(table.remove(q.floors, 1).n) end end
-		-- полоска здоровья этажа
-		q.rim = gui.new_box_node(v3(q.x, -34, 0), v3(190, 30, 0)) gui.set_color(q.rim, v4(0.07, 0.05, 0.08, 0.92)) gui.set_parent(q.rim, world.front, false)
-		q.fill = gui.new_box_node(v3(q.x - 91, -34, 0), v3(182, 22, 0)) gui.set_pivot(q.fill, gui.PIVOT_W) gui.set_color(q.fill, i == 1 and hex("2f7fb8") or hex("b8442a")) gui.set_parent(q.fill, world.front, false)
+		juice.bar(q, i)
 		towers[i] = q
 	end
 	sling = nil
@@ -518,19 +553,24 @@ local function move_towers(B, dt)
 				f.y = f.y + f.v * dt
 				if f.y <= to then
 					f.y = to
-					if f.v < -160 then f.v = -f.v * 0.24 q.hit = 0.7 if k == 1 then dust(q.x, 44, 8, 90) end else f.v = 0 end
+					if f.v < -160 then
+						if f.v < -500 then dust(q.x - 70, f.y + 6, 4, 80) dust(q.x + 70, f.y + 6, 4, 80) juice.chunks({ "brick2" }, q.x, f.y + 10, 3, 260, { wide = 160, tall = 10, k = 0.7 }) M.thud(k == 1 and 1 or 0.6) if k == 1 then juice.gale(q.x, 500, 300) end
+						elseif k == 1 then dust(q.x, 44, 8, 90) end
+						f.v, q.hit = -f.v * 0.2, 0.7
+					else f.v = 0 end
 				end
 			end
 			gui.set_position(f.n, v3(0, f.y, 0))
 			gui.set_alpha(f.light, 0.34 + 0.08 * sin(clock * 9 + k * 2 + i) + 0.05 * sin(clock * 23 + k))
 			top = f.y + battle.DISC
 		end
-		q.kickv = q.kickv + (-420 * q.kick - 11 * q.kickv) * dt
-		q.kick = q.kick + q.kickv * dt
+		local h = min(dt, 0.03)
+		q.kickv = q.kickv + (-420 * q.kick - 11 * q.kickv) * h
+		q.kick = q.kick + q.kickv * h
 		gui.set_position(q.sling, v3(26, top - 2, 0))
 		rot(q.sling, q.kick)
+		juice.tower(q, i, side, dt)
 		local left = side.hp / side.full
-		gui.set_size(q.fill, v3(max(0.1, 182 * left), 22, 0))
 		-- раненый этаж дымит
 		if left < 0.5 and side.discs > 0 then
 			q.ember = q.ember - dt
@@ -598,6 +638,7 @@ function M.update(B, dt)
 	if B then M.units(B, dt) move_towers(B, dt) end
 	move_air(B, dt)
 	gui.set_position(world.back, v3(fx + life.update(B, dt) * s, fy, 0))
+	juice.update(dt)
 	move_parts(dt)
 end
 
@@ -605,16 +646,47 @@ end
 local EV = {}
 local function goo(x, y, c, n, z, v) shards("drop", x, y, n, c, z, v) burst("puff", x, y, 3, { v = 60, size = 80, life = 0.6, color = v4(c.x, c.y, c.z, 0.6), grow = 0.8 }) end
 local function smoke(x, y, n, z, k) burst("puff", x, y, n, { v = 150, size = z, life = 1.1, color = v4(0.3 * k, 0.26 * k, 0.32 * k, 0.75), grow = 1, spin = 80, drag = 1.6, wide = 60 }) end
+--- Боец по имени рядом с этим местом: у события нет стороны и направления.
+local function near(key, x, y)
+	local best, d = nil, 170
+	for _, v in pairs(views) do
+		if v.key == key and v.q then local z = abs(v.q.x - x) + abs(v.q.y - y) if z < d then best, d = v, z end end
+	end
+	return best
+end
+--- Взмах: светлый серп по ходу удара.
+local function slash(v, x, y, r, c)
+	if not v then return end
+	local n = img(world.fx, "slash", x, y, r * 2, r * 2, v4(c.x, c.y, c.z, 0.9))
+	gui.set_blend_mode(n, gui.BLEND_ADD)
+	local d = v.q.dir
+	parts[#parts + 1] = { n = n, x = x, y = y, vx = d * 260, vy = 0, g = 0, a = d > 0 and 46 or 134, w = d * -420, t = 0, life = 0.2, grow = 0.35, alpha = 0.9, drag = 0 }
+end
 function EV.launch(e)
 	local q = towers[e.b]
-	q.kickv = q.kickv - 300
-	burst("leaf", e.x, e.y, 5, { v = 200, size = 20, flat = 0.5, life = 0.9, color = LEAF, g = -400, spin = 500, wide = 30 })
+	q.kickv, q.tiltv = q.kickv - 520, (q.tiltv or 0) + (e.b == 1 and 26 or -26)
+	burst("leaf", e.x, e.y, 7, { v = 260, size = 20, flat = 0.5, life = 0.9, color = LEAF, g = -400, spin = 500, wide = 30 })
+	flash(e.x, e.y, 90, GLOW[e.b], 0.2) juice.wave(e.x, e.y, 95, v4(GLOW[e.b].x, GLOW[e.b].y, GLOW[e.b].z, 0.7), 0.28)
 end
 function EV.splash(e) shards("drop", e.x, 4, 6 + min(12, math.floor(e.a / 70)), hex("9ab88a"), 18, 160 + e.a * 0.35) end
 function EV.boss(e) flash(e.x, e.y - 100, 420, hex("ff4a2a"), 0.7) smoke(e.x, e.y - 60, 8, 130, 1) end
-function EV.shoot(e) flash(e.x, e.y + 40, 60, WHITE, 0.12) end
+function EV.shoot(e)
+	local v = near(e.a, e.x, e.y)
+	local d = v and v.q.dir or 1
+	flash(e.x + d * 34, e.y + 24, 70, v and GLOW[v.q.side] or WHITE, 0.16) juice.wave(e.x + d * 34, e.y + 24, 46, v4(1, 1, 1, 0.5), 0.2)
+	burst("spark", e.x + d * 34, e.y + 24, 4, { v = 240, size = 26, life = 0.3, color = v and GLOW[v.q.side] or WHITE, add = true, spin = 300, dir = d > 0 and 0 or 3.14, arc = 1.4 })
+end
+function EV.dmg(e)
+	if e.a < 12 then return end
+	local n = min(7, 2 + math.floor(e.a / 40))
+	burst("spark", e.x, e.y - 20, n, { v = 220 + e.a, size = 28, life = 0.3, color = hex("fff0c8"), add = true, spin = 400, drag = 2 })
+	if e.a >= 90 then juice.wave(e.x, e.y - 20, 60 + min(60, e.a * 0.2), v4(1, 0.9, 0.7, 0.6), 0.25) end
+end
 function EV.melee(e)
 	local k = LOOK[e.a] and LOOK[e.a][3]
+	local v = near(e.a, e.x, e.y)
+	slash(v, e.x - (v and v.q.dir or 0) * 16, e.y + 4, k == "heavy" and 92 or 46, k == "heavy" and hex("ffe6b8") or v and GLOW[v.q.side] or WHITE)
+	if k == "heavy" then juice.wave(e.x, max(20, e.y - 10), 90, v4(1, 0.88, 0.65, 0.6), 0.26) juice.gale(e.x, 380, 220) end
 	if k == "heavy" then dust(e.x, max(14, e.y - 40), 4, 60) shards("chip", e.x, e.y, 5, e.a == "guard" and STONE or SPLINT, 22, 320) flash(e.x, e.y, 70, hex("ffe0b0"), 0.14)
 	elseif k == "slime" then shards("drop", e.x, e.y, 5, hex("6a4a5a"), 13, 260)
 	else flash(e.x, e.y, 34, hex("ffe0b0"), 0.12) burst("spark", e.x, e.y, 2, { v = 160, size = 26, life = 0.25, color = hex("ffe6b0"), add = true, spin = 300 }) end
@@ -623,9 +695,13 @@ function EV.boom(e)
 	flash(e.x, e.y, e.a * 1.5, FIRE, 0.4) flash(e.x, e.y, e.a * 0.8, WHITE, 0.16)
 	burst("glow", e.x, e.y, 22, { v = 520, size = 54, life = 0.6, color = hex("ff6a1a"), add = true, drag = 3, grow = -0.5 })
 	smoke(e.x, e.y, 9, 110, 1)
-	shards("chip", e.x, e.y, 10, hex("d8caa6"), 20, 640)
+	burst("flame", e.x, e.y, 9, { v = 330, size = 62, flat = 1.5, life = 0.5, color = hex("ff9a3a", 0.85), add = true, drag = 2.5, grow = -0.7, up = true })
+	juice.wave(e.x, e.y, e.a * 1.5, v4(1, 0.78, 0.45, 0.85), 0.36)
+	juice.chunks({ "clod1", "clod2" }, e.x, e.y, 7, 620, { dir = 1.57, arc = 2.4 })
+	juice.mark("scorch", e.x, e.y, nil, 7, min(1.5, e.a / 95)) juice.gale(e.x, 1100, e.a * 3.2) juice.glare(FIRE, 0.16)
 end
 function EV.freeze(e)
+	juice.wave(e.x, e.y, e.a * 1.4, v4(0.75, 0.94, 1, 0.9), 0.42) juice.mark("puddle", e.x, e.y, v4(0.8, 1.05, 1.3, 0.7), 5, min(1.9, e.a / 75)) juice.gale(e.x, 700, e.a * 3) juice.glare(FROST, 0.12)
 	flash(e.x, e.y, e.a * 1.4, FROST, 0.45)
 	shards("chip", e.x, e.y, 22, FROST, 26, 620)
 	burst("spark", e.x, e.y, 14, { v = 380, size = 46, life = 0.7, color = FROST, add = true, spin = 300, drag = 2 })
@@ -634,6 +710,9 @@ end
 function EV.ring(e)
 	local z = e.a == 2 and 1.35 or 1
 	flash(e.x, e.y, 380 * z, BREW, 0.5) flash(e.x, e.y, 160 * z, WHITE, 0.18)
+	juice.wave(e.x, e.y, 330 * z, v4(0.75, 1, 0.45, 1), 0.45) juice.wave(e.x, e.y, 210 * z, v4(1, 1, 0.9, 0.8), 0.3)
+	juice.chunks({ "clod1", "clod2" }, e.x, e.y, 9, 760, { dir = 1.57, arc = 2.4 })
+	juice.mark("scorch", e.x, e.y, nil, 9, 1.6 * z) juice.mark("puddle", e.x, e.y, v4(0.55, 1.2, 0.3, 0.8), 6, 1.3 * z) juice.gale(e.x, 1500, 700 * z) juice.glare(BREW, 0.22)
 	shards("drop", e.x, e.y, 34, BREW, 30 * z, 820)
 	shards("chip", e.x, e.y, 14, hex("34323c"), 34 * z, 760)
 	burst("puff", e.x, e.y, 12, { v = 220, size = 140 * z, life = 1.2, color = v4(0.34, 0.6, 0.2, 0.65), grow = 1, spin = 60, drag = 1.6, wide = 100 })
@@ -644,7 +723,7 @@ function EV.boing(e)
 end
 function EV.trap(e) shards("leaf", e.x, e.y, 10, hex("5c7a34"), 26, 420) flash(e.x, e.y, 90, hex("ff5a6a"), 0.2) end
 function EV.bank(e) burst("spark", e.x, e.y, 6, { v = 150, size = 34, life = 0.6, color = hex("b088ff"), add = true, spin = 300, dir = 1.57, arc = 1.6 }) end
-function EV.splat(e) goo(e.x, e.y + 10, hex("4e5e2a"), 14, 20, 360) end
+function EV.splat(e) goo(e.x, e.y + 10, hex("4e5e2a"), 14, 20, 360) juice.gale(e.x, 500, 260) end
 function EV.hop(e) dust(e.x, e.y - 20, 3, 44) end
 function EV.drop(e) burst("leaf", e.x, e.y - 20, 4, { v = 320, size = 22, flat = 0.4, life = 0.5, color = hex("2a2634"), dir = -1.57, arc = 0.6 }) flash(e.x, e.y - 40, 40, WHITE, 0.12) end
 function EV.jelly(e) shards("drop", e.x, e.y + 6, min(9, 3 + math.floor(e.a / 130)), hex("8a4ac0"), 18, 200 + e.a * 0.3) flash(e.x, e.y, 60, PURPLE, 0.2) end
@@ -653,27 +732,51 @@ function EV.bigbomb(e) flash(960, 860, 200, BREW, 0.6) end
 function EV.lowgrav() flash(960, 80, 420, PURPLE, 0.8) end
 function EV.bump(e) flash(e.x, e.y, 60, GLOW[e.x > 960 and 1 or 2], 0.18) burst("glow", e.x, e.y, 6, { v = 240, size = 16, life = 0.4, color = hex("ffe0b0"), add = true }) end
 function EV.tap(e) flash(e.x, e.y, 40, WHITE, 0.14) end
-function EV.land(e) if e.a > 180 then dust(e.x, e.y + 8, min(6, 2 + math.floor(e.a / 220)), 50 + e.a * 0.04) end end
+function EV.land(e)
+	if e.a <= 180 then return end
+	dust(e.x, e.y + 8, min(6, 2 + math.floor(e.a / 220)), 50 + e.a * 0.04) juice.gale(e.x, min(900, e.a), 90 + e.a * 0.2)
+	if e.a > 330 then
+		local k = min(1.25, e.a / 700)
+		juice.wave(e.x, e.y + 4, 150 * k, v4(1, 0.92, 0.76, 0.55), 0.34, 0.24) juice.mark("quake", e.x, e.y, nil, 5, k)
+		juice.chunks({ "clod1", "clod2" }, e.x, e.y + 6, 2 + math.floor(3 * k), 380 * k, { dir = 1.57, arc = 2, k = 0.7 })
+	end
+end
 function EV.stomp(e) burst("spark", e.x, e.y, 5, { v = 260, size = 34, life = 0.35, color = hex("ffe6b0"), add = true, spin = 300 }) end
 function EV.tower(e)
 	local q = towers[e.b]
 	q.hit = min(1.4, q.hit + 0.35 + e.a / 200)
-	shards("chip", e.x, max(60, e.y), min(9, 3 + math.floor(e.a / 40)), STONE, 24, 360)
+	local d = e.b == 1 and 1 or -1 -- куда смотрит башня: оттуда и бьют
+	q.tiltv = (q.tiltv or 0) + d * min(60, 6 + e.a * 0.22)
+	local x, y = q.x + d * 74, max(60, e.y)
+	flash(x, y, 50 + min(110, e.a * 0.5), hex("ffe0a8"), 0.18)
+	burst("spark", x, y, min(9, 3 + math.floor(e.a / 30)), { v = 380, size = 32, life = 0.35, color = hex("ffe6b0"), add = true, spin = 400, dir = d > 0 and 0 or 3.14, arc = 2.4 })
+	juice.chunks({ "brick2", "brick1" }, x, y, min(7, 1 + math.floor(e.a / 35)), 420, { dir = d > 0 and 0.7 or 2.44, arc = 1.8, k = 0.7 })
+	if e.a > 40 then juice.wave(x, y, 60 + min(120, e.a * 0.5), v4(1, 0.86, 0.6, 0.7), 0.28) end
 	dust(e.x, max(50, e.y), 2, 56)
 end
 function EV.disc(e)
 	local q = towers[e.b]
 	local f = table.remove(q.floors, 1)
-	if f then gui.delete_node(f.n) end
-	for _, k in ipairs(q.floors) do k.v = 120 end
-	flash(q.x, 100, 330, hex("ffc070"), 0.45)
-	shards("chip", q.x, 100, 26, STONE, 36, 760)
-	shards("chip", q.x, 110, 14, e.b == 1 and hex("41698c") or hex("8c4634"), 34, 820)
+	if f then juice.wreck(q, e.b, f) gui.delete_node(f.n) end
+	q.cracked = nil
+	for _, k in ipairs(q.floors) do k.v = 210 end
+	flash(q.x, 100, 360, hex("ffc070"), 0.45) flash(q.x, 100, 170, WHITE, 0.16)
+	juice.rubble(q.x, 100, e.b, 11, 780) juice.gale(q.x, 1500, 800) juice.glare(hex("ffd090"), 0.3)
+	juice.wave(q.x, 100, 330, v4(1, 0.85, 0.6, 1), 0.45) juice.wave(q.x, 100, 190, v4(1, 1, 1, 0.9), 0.28)
 	burst("puff", q.x, 90, 12, { v = 190, size = 130, life = 1.2, color = v4(0.5, 0.46, 0.44, 0.7), grow = 1, spin = 60, drag = 1.6, wide = 130, tall = 60 })
 	burst("glow", q.x, 100, 16, { v = 420, size = 20, life = 1.1, color = hex("ff9a3a"), add = true, g = -300, wide = 80 })
+	if e.a == 0 then juice.fall(q.x, e.b) juice.toss(q, e.b, 150) end
 end
+function EV.over(e) if e.a == 1 or e.a == 2 then juice.party(e.a == 1 and 3 or 2) end end
 function EV.die(e)
 	local how, x, y = LOOK[e.a] and LOOK[e.a][4], e.x, e.y
+	local v = near(e.a, x, y)
+	if v and v.q.kind ~= "shot" and not v.q.d.flat then
+		v.dead = true
+		juice.wave(x, y, 70 + v.q.r, v4(1, 0.95, 0.85, 0.7), 0.28)
+		if how == "goo" and e.a ~= "bomb" then juice.mark("puddle", x, y, e.a == "splitter" and v4(GOO[e.b].x * 1.7, GOO[e.b].y * 1.7, GOO[e.b].z * 1.7, 0.85) or v4(0.62, 0.74, 0.3, 0.85), 6, v.q.r / 40) end
+		if how == "wood" then juice.chunks({ "plank" }, x, y, 5, 480) elseif how == "stone" then juice.chunks({ "brick1", "brick2" }, x, y, 6, 480) end
+	end
 	local c, big = GLOW[e.b] or BREW, cards.by[e.a] and cards.by[e.a].r > 40
 	if how == "goo" then goo(x, y, e.a == "splitter" and GOO[e.b] or e.a == "bomb" and BREW or hex("5a6a30"), 18, 24, 480)
 	elseif how == "wood" or how == "stone" then shards("chip", x, y, big and 20 or 11, how == "wood" and SPLINT or STONE, big and 34 or 24, 560) dust(x, y, 6, 80) flash(x, y, big and 170 or 100, c, 0.4)
@@ -681,6 +784,8 @@ function EV.die(e)
 	elseif how == "smoke" then flash(x, y + 20, 150, c, 0.4) smoke(x, y + 20, 8, 80, 1.1) end
 	if how == "feather" or how == "smoke" then burst("leaf", x, y + 10, how == "smoke" and 9 or 7, { v = 260, size = 28, flat = 0.4, life = 1.5, color = hex("1e1c28"), g = -160, spin = 300, drag = 1.6 }) flash(x, y, 70, c, 0.25) end
 end
+M.tools = { img = img, hold = hold, light = light, part = part, burst = burst, shards = shards, dust = dust, flash = flash, streak = streak, rot = rot, paint = paint, thud = function(k) M.thud(k) end, pop = function() if M.salute then M.salute() end end }
+M.juice = juice
 function M.event(e) life.event(e) if EV[e.id] then EV[e.id](e) end end
 
 -- ================================================================= РОГАТКА
@@ -702,7 +807,9 @@ function M.aim(B, key, aim)
 	local x, y = B:sling(1)
 	local pull = aim and aim.pow > 0.02 and aim.pow * 78 or 6
 	local a = aim and aim.pow > 0.02 and aim.ang or 0
-	local bx, by = x - cos(a) * pull, y - sin(a) * pull + 2
+	local full = aim and aim.pow > 0.9 and (aim.pow - 0.9) * 22 or 0
+	local bx, by = x - cos(a) * pull + (rnd() - 0.5) * full, y - sin(a) * pull + 2 + (rnd() - 0.5) * full
+	towers[1].kickv = towers[1].kickv + (aim and aim.pow or 0) * 26
 	gui.set_position(sling.v.root, v3(bx, by + 8, 0))
 	local o = bounds(key)
 	local z = 0.78 * min(1, 120 / max(o.w, o.h))
@@ -713,7 +820,7 @@ function M.aim(B, key, aim)
 		local px, py = x + o[1], y + o[2]
 		local dx, dy = bx - 8 - px, by - 4 - py
 		gui.set_position(sling.band[i], v3(px, py, 0))
-		gui.set_size(sling.band[i], v3(math.sqrt(dx * dx + dy * dy), 7, 0))
+		gui.set_size(sling.band[i], v3(math.sqrt(dx * dx + dy * dy), 9 - 4 * (aim and aim.pow or 0), 0))
 		rot(sling.band[i], math.deg(math.atan2(dy, dx)))
 	end
 end
@@ -745,17 +852,19 @@ function M.draw_card(q, key, ok, on, dt)
 		q.lit = nil
 	end
 	animate(q.v, IDLE, ok and dt or 0)
-	if q.lit ~= ok then
-		q.lit = ok
-		local c = ok and WHITE or q.dim or v4(0.38, 0.38, 0.46, 1)
-		paint(q.v, c)
-		gui.set_color(q.frame, ok and WHITE or v4(0.6, 0.6, 0.66, 1))
+	local hot = q.flash and q.flash > 0.02 and q.flash or 0
+	if q.lit ~= ok or hot > 0 or q.hot then
+		q.lit, q.hot = ok, hot > 0
+		local c, l = ok and WHITE or q.dim or v4(0.38, 0.38, 0.46, 1), 1 + hot * 1.3
+		paint(q.v, v4(c.x * l, c.y * l, c.z * l, 1))
+		gui.set_color(q.frame, ok and v4(l, l, l, 1) or v4(0.6, 0.6, 0.66, 1))
 		if q.v.orb then gui.set_enabled(q.v.orb, ok) end
 	end
 	q.up = q.up + ((on and 1 or 0) - q.up) * min(1, dt * 16)
-	gui.set_alpha(q.glow, 0.75 * q.up)
+	gui.set_alpha(q.glow, max(0.75 * q.up, hot * 0.9))
 	local y = (q.lift or 22) * u * q.up
-	gui.set_position(q.n, v3(q.x, q.y + y, 0))
+	gui.set_position(q.n, v3(q.x + (q.dx or 0), q.y + (q.dy or 0) + y, 0))
+	if q.zoom then gui.set_scale(q.n, v3(q.k * q.zoom, q.k * q.zoom, 1)) rot(q.n, q.turn or 0) end
 	return y
 end
 return M

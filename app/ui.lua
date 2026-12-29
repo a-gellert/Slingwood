@@ -156,7 +156,7 @@ function M.find(x, y)
 	end
 end
 function M.press(b, on)
-	if b.node and b.scale then pcall(gui.animate, b.node, "scale", b.scale * (on and 0.94 or 1), gui.EASING_OUTQUAD, 0.07) end
+	if b.node and b.scale then pcall(gui.animate, b.node, "scale", b.scale * (on and 0.91 or 1), on and gui.EASING_OUTQUAD or gui.EASING_OUTBACK, on and 0.06 or 0.24) end
 end
 function M.click(b)
 	if b.sound ~= false then audio.play(b.off and "deny" or b.sound or "click") end
