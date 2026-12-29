@@ -1,7 +1,7 @@
 -- Как выглядит бой: бойцы, башни, арены, частицы, рогатка, карты. Правила в src/sim, здесь только показ.
 -- Боец собран из частей с суставами, движение считается каждый кадр. Всё внутри мира меряется единицами поля.
 local battle, cards = require("src.sim.battle"), require("src.data.cards_db")
-local P, life, files, juice = require("app.forest_parts"), require("app.life"), require("src.platform.files"), require("app.juice")
+local P, life, art, juice = require("app.forest_parts"), require("app.life"), require("src.platform.art"), require("app.juice")
 local M = { thud = function() end } -- thud(сила): тяжёлое упало, экран игры отвечает дрожью и звуком
 local v3, v4 = vmath.vector3, vmath.vector4
 local sin, cos, abs, min, max, rnd = math.sin, math.cos, math.abs, math.min, math.max, math.random
@@ -88,37 +88,25 @@ local function plane(parent)
 	return n
 end
 
---- Картинки арены лежат отдельно: в памяти только та, где идёт бой. Лес есть в игре сразу, остальные докачиваются.
+--- Картинки арены лежат отдельно: в памяти только та, где идёт бой. Лес приходит вместе с игрой, остальные докачиваются.
 local SHEET = { bg = "_bg.jpg", ground = "_ground.jpg", turf = "_turf.png", front = "_front.png" }
 --- Все картинки арены: { имя в памяти = файл }. life_*: движущиеся части фона.
-local function sheets(art)
+local function sheets(place)
 	local q = {}
-	for name, tail in pairs(SHEET) do q[name] = "arenas/" .. art .. tail end
-	for _, name in ipairs(life.parts(art)) do q["life_" .. name] = "arenas/" .. art .. "_" .. name .. ".png" end
+	for name, tail in pairs(SHEET) do q[name] = place .. tail end
+	for _, name in ipairs(life.parts(place)) do q["life_" .. name] = place .. "_" .. name .. ".png" end
 	return q
 end
 --- Скачать арену заранее. done(true), когда она готова; нет сети: done(false).
 function M.need(key, done)
-	local art, left, ok = PLACE[key].art, 0, true
-	if art == "forest" then done(true) return end
-	local list = sheets(art)
-	for _ in pairs(list) do left = left + 1 end
-	for _, file in pairs(list) do files.get(file, function(data) left, ok = left - 1, ok and data ~= nil if left == 0 then done(ok) end end) end
+	if M.has(key) then done(true) else art.need(sheets(PLACE[key].art), done) end
 end
-function M.has(key)
-	if PLACE[key].art == "forest" then return true end
-	for _, file in pairs(sheets(PLACE[key].art)) do if not files.ready[file] then return false end end
-	return true
-end
-local function load_place(art)
-	if here == art then return end
-	local function put(name, data)
-		local im = image.load(data, { premultiply_alpha = true })
-		gui.new_texture(name, im.width, im.height, im.type, im.buffer, false)
-	end
-	if here then for name in pairs(sheets(here)) do gui.delete_texture(name) end else put("mist", sys.load_resource("/assets/arenas/mist.png")) end
-	for name, file in pairs(sheets(art)) do put(name, files.ready[file] or sys.load_resource("/assets/" .. file)) end
-	here = art
+function M.has(key) return here == PLACE[key].art or art.ready(sheets(PLACE[key].art)) end
+local function load_place(place)
+	if here == place then return end
+	if here then for name in pairs(sheets(here)) do gui.delete_texture(name) end else art.texture("mist", "mist.png") end
+	for name, file in pairs(sheets(place)) do art.texture(name, file) end
+	here = place
 end
 
 --- Новый размер экрана или новый бой. L — слои экрана.

@@ -6,6 +6,96 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0, minimal-ui, shrink-to-fit=no, viewport-fit=cover">
         <meta name="apple-mobile-web-app-capable" content="yes">
         <title>{{project.title}}</title>
+        <link rel="icon" href="data:,">
+        <!-- scripts go first in the queue: the portal wakes up while the rest is downloading -->
+        <script async src="playgama-bridge.js"></script>
+        <link rel="preload" href="dmloader.js" as="script">
+        <link rel="preload" href="cpp_helper.js" as="script">
+        <script>
+            // Everything the first battle needs starts downloading right here, side by side with the Bridge.
+            // tools/build.py fills the lists: pictures with their sizes, the engine's archive, atlases by the size of their stand-ins.
+            var slingFiles = {/*files*/}, slingArchive = '/*archive*/', slingPieces = [/*pieces*/], slingPics = {/*atlases*/};
+            // The engine asks for its files one after another. They are all requested here at once and handed over when it asks:
+            // the .wasm and the Bridge settings through fetch, the others through FileLoader (startEngine). A failed one is asked for again as usual.
+            var slingEarly = {};
+            (function () {
+                var real = window.fetch;
+                if (!real) return;
+                ['./playgama-bridge-config.json', '{{exe-name}}_wasm.js'].concat(slingPieces, '{{exe-name}}.wasm').forEach(function (u) { slingEarly[u] = real(u); slingEarly[u].catch(function () {}); });
+                window.fetch = function (u) {
+                    var e = slingEarly[u];
+                    if (!e) return real.apply(window, arguments);
+                    delete slingEarly[u];
+                    return e.then(function (r) { return r.ok ? r : real(u); }, function () { return real(u); });
+                };
+            })();
+            // Pictures. The browser unpacks WebP by itself, away from the game, and gives it straight to the video card.
+            // The engine makes a tiny texture of a size nobody else uses, slingArt knows it by that size and puts the picture there.
+            var slingArt = (function () {
+                var items = {}, keys = {}, ua = navigator.userAgent;
+                // Safari and every browser on iOS upload an <img> more reliably than an ImageBitmap
+                var bitmaps = typeof createImageBitmap === 'function' && !(/AppleWebKit/.test(ua) && !/Chrome|Chromium/.test(ua)) && !/[?&]img=1/.test(location.search);
+                function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+                function load(url, n) {
+                    var q = n > 1 ? url + '?r=' + n : url, job;
+                    if (bitmaps) job = fetch(q).then(function (r) { if (!r.ok) throw new Error(url + ' ' + r.status); return r.blob(); });
+                    else job = new Promise(function (ok, no) { var i = new Image(); i.onload = function () { ok(i); }; i.onerror = function () { no(new Error(url)); }; i.src = q; });
+                    return job.catch(function (e) { if (n >= 4) throw e; return wait(n * 800).then(function () { return load(url, n + 1); }); });
+                }
+                function open(it) {
+                    if (bitmaps) return createImageBitmap(it.file, { premultiplyAlpha: 'premultiply', colorSpaceConversion: 'none' });
+                    return it.file.decode ? it.file.decode().then(function () { return it.file; }, function () { return it.file; }) : it.file;
+                }
+                // state: 0 on the way, 1 ready to show, 2 the file is here but folded, -1 no network
+                function need(url) {
+                    var it = items[url] = items[url] || { state: -1, late: [] };
+                    if (it.state === 0 || it.state === 1) return it.job;
+                    var got = it.state === 2 ? Promise.resolve(it.file) : load(url, 1);
+                    it.state = 0;
+                    return it.job = got.then(function (f) { it.file = f; return open(it); }).then(function (pic) {
+                        it.pic = pic; it.state = 1;
+                        var late = it.late; it.late = [];
+                        late.forEach(function (t) { put(t.gl, t.tex, it); });
+                    }, function (e) { it.state = it.file && bitmaps ? 2 : -1; it.late = []; throw e; });
+                }
+                function put(gl, tex, it) {
+                    if (it.state !== 1) { it.late.push({ gl: gl, tex: tex }); return; }
+                    if (!gl.isTexture(tex)) return;
+                    var was = gl.getParameter(gl.TEXTURE_BINDING_2D), pre = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL);
+                    gl.bindTexture(gl.TEXTURE_2D, tex);
+                    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, !bitmaps);
+                    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, it.pic);
+                    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, pre);
+                    gl.bindTexture(gl.TEXTURE_2D, was);
+                    if (bitmaps) { it.pic.close(); it.pic = null; it.state = 2; } // the file stays, the pixels do not
+                }
+                [window.WebGL2RenderingContext, window.WebGLRenderingContext].forEach(function (C) {
+                    if (!C) return;
+                    ['texImage2D', 'texSubImage2D'].forEach(function (name) {
+                        var real = C.prototype[name], sub = name === 'texSubImage2D';
+                        C.prototype[name] = function (target, level, a, b, c, d) {
+                            real.apply(this, arguments);
+                            if (arguments.length < 9 || level !== 0) return;
+                            var key = sub ? c + 'x' + d : b + 'x' + c, url = keys[key];
+                            if (!url || (!sub && !arguments[8])) return; // memory only, the pixels come with the next call
+                            delete keys[key];
+                            put(this, this.getParameter(this.TEXTURE_BINDING_2D), items[url]);
+                        };
+                    });
+                });
+                return {
+                    need: function (list) { list.split(',').forEach(function (u) { need(u).catch(function () {}); }); },
+                    state: function (list) {
+                        var min = 1;
+                        list.split(',').forEach(function (u) { var s = items[u] ? items[u].state : -1; min = Math.min(min, s === 2 ? -1 : s); });
+                        return String(min);
+                    },
+                    bind: function (key, url) { need(url).catch(function () {}); keys[key] = url; },
+                    first: function (done) { return Promise.all(Object.keys(slingFiles).map(function (u) { return need(u).then(function () { done(u); }); })); }
+                };
+            })();
+            slingArt.need(Object.keys(slingFiles).join(','));
+        </script>
         <style type="text/css">
             body {
                 position: fixed;
@@ -158,21 +248,57 @@
         <script type="text/javascript">
             ProgressView = {
                 addProgress: function () {},
-                updateProgress: function (p) { bootProgress(p); },
-                removeProgress: function () { bootProgress(100); }
+                updateProgress: function () {},
+                removeProgress: function () {}
             };
             CUSTOM_PARAMETERS['unsupported_webgl_callback'] = function () { bootFail(2); };
             CUSTOM_PARAMETERS['start_error'] = function (e) { console.error(e); bootFail(0); };
         </script>
         <script id="engine-start" type="text/javascript" merge="keep">
-// Playgama Bridge first, then the engine. The Bridge file is a part of the build (the
-            // bridge-defold extension puts it there): the game does not wait for a foreign server,
-            // and a portal tests exactly the code that was published.
-            var engineStarted = false;
+            // The game opens when three things are ready: the engine, the first pictures and the Bridge. None waits for
+            // another to begin. The Bridge file is a part of the build (the bridge-defold extension puts it there):
+            // the game does not depend on a foreign server, and a portal tests exactly the code that was published.
+            var engineStarted = false, slingGate = { bridge: false, art: false, main: null }, slingShare = { engine: 0, art: 0 };
+
+            function openGate(what) {
+                if (what) slingGate[what] = true;
+                if (!slingGate.bridge || !slingGate.art || !slingGate.main) return;
+                var main = slingGate.main;
+                slingGate.main = null;
+                main();
+            }
+            function showProgress() {
+                var p = slingShare.engine * 0.6 + slingShare.art * 0.4;
+                bootProgress(p);
+                if (slingGate.bridge) try { bridge.setGameLoadingProgress(Math.round(p)); } catch (e) {}
+            }
 
             function startEngine() {
                 if (engineStarted) return;
                 engineStarted = true;
+                var main = Module._callMain, total = 0, done = 0, u;
+                Module._callMain = function () { slingGate.main = function () { main.call(Module); }; openGate(); };
+                var load = FileLoader.load;
+                FileLoader.load = function (url, type, onprogress, onerror, onload, onretry, onverify) {
+                    var name = typeof url === 'function' ? url(0) : url, e = slingEarly[name], all = arguments;
+                    if (!e) { load.apply(FileLoader, all); return; }
+                    delete slingEarly[name];
+                    e.then(function (r) {
+                        if (!r.ok) throw new Error(name + ' ' + r.status);
+                        return type === 'text' ? r.text() : r.arrayBuffer();
+                    }).then(function (data) {
+                        if (onverify && onverify(data)) throw new Error(name + ' is broken');
+                        return data;
+                    }).then(function (data) { onprogress(data.byteLength || data.length); onload(data, name); }, function () { load.apply(FileLoader, all); });
+                };
+                if (slingArchive.charAt(0) === '{') GameArchiveLoader.loadArchiveDescription = function () { this.onReceiveDescription(slingArchive); };
+                ProgressUpdater.addListener(function (p) { slingShare.engine = p; showProgress(); });
+                for (u in slingFiles) total += slingFiles[u];
+                slingArt.first(function (url) { done += slingFiles[url] || 0; slingShare.art = total ? done / total * 100 : 100; showProgress(); })
+                    .then(function () {
+                        for (var key in slingPics) slingArt.bind(key, slingPics[key]);
+                        openGate('art');
+                    }, function (e) { console.error('pictures failed', e); bootFail(0); });
                 EngineLoader.load("canvas", "{{exe-name}}");
             }
 
@@ -180,24 +306,18 @@
                 if (!window.bridge) { bootFail(0); return; }
                 bridge.engine = 'defold';
                 bridge.gameVersion = '{{project.version}}';
-                bridge.initialize().then(function () {
-                    if (typeof ProgressUpdater !== 'undefined') {
-                        bridge.setGameLoadingProgress(0);
-                        ProgressUpdater.addListener(function (p) { bridge.setGameLoadingProgress(p); });
-                    }
-                    startEngine();
-                }).catch(function (e) {
+                bridge.initialize().then(function () { openGate('bridge'); }).catch(function (e) {
                     console.error('bridge init failed', e);
                     bootFail(0);
                 });
             }
 
+            startEngine();
             (function () {
-                var s = document.createElement('script');
-                s.src = './playgama-bridge.js';
+                var s = document.querySelector('script[src="playgama-bridge.js"]');
+                if (window.bridge) { initializeBridge(); return; }
                 s.onload = initializeBridge;
                 s.onerror = function () { bootFail(0); };
-                document.head.appendChild(s);
             })();
         </script>
     </body>

@@ -2,7 +2,7 @@
 // ошибки Lua и JS, снимки экрана, мышь и настоящие касания.
 //
 //   node tools/web_smoke.js <папка сборки> <куда снимки> [--size=1280x720] [--lang=ru] [--query=battle=1]
-//        [--touch=1] [--dpr=2] [--platform=1] [--save=@файл.json] [--cfg=game.fake_day=3] [--gpu=1] [--slow=150] [--owned=noads,gems_m] [--steps="ready;shot:boot"]
+//        [--touch=1] [--dpr=2] [--platform=1] [--save=@файл.json] [--cfg=game.fake_day=3] [--gpu=1] [--fail=arenas/mire] [--owned=noads,gems_m] [--steps="ready;shot:boot"]
 //
 // Шаги: ready — дождаться игры | wait:<с> | until:<js>,<с> — ждать условия | shot:<имя> | js:<выражение> | expect:<js>
 //       tap:<кнопка> — по имени из window.__game.buttons | click:<x>,<y> | gui:<x>,<y> — в единицах интерфейса 1920×1080 | press / move / release:<x>,<y> — мышь
@@ -27,7 +27,7 @@ if (!BUNDLE || BUNDLE.startsWith('--')) {
   console.error('usage: node tools/web_smoke.js <bundle_dir> <out_dir> [--size=WxH] [--steps=...]');
   process.exit(2);
 }
-const opt = { size: '1280x720', secs: '8', lang: '', steps: '', cfg: '', dpr: '1', save: '', platform: '', query: '', touch: '', gpu: '1', uncap: '', slow: '', owned: '' };
+const opt = { size: '1280x720', secs: '8', lang: '', steps: '', cfg: '', dpr: '1', save: '', platform: '', query: '', touch: '', gpu: '1', uncap: '', fail: '', owned: '' };
 for (const a of rest) {
   const m = a.match(/^--(\w+)=([\s\S]*)$/);
   if (m) opt[m[1]] = m[2];
@@ -102,7 +102,7 @@ ${opt.platform ? 'window.__fake = 1;' : ''}${opt.owned ? 'window.__owned = ' + J
 ${fs.existsSync(FAKE) ? fs.readFileSync(FAKE, 'utf8') : 'function __spy() {}'}
 </script>`;
   html = html.replace('<head>', '<head>\n' + boot)
-    .replace('function startEngine() {', 'function startEngine() { if (window.bridge) __spy();')
+    .replace("then(function () { openGate('bridge'); })", "then(function () { __spy(); openGate('bridge'); })")
     // сборка для Poki ждёт их SDK: подставляем пустышку, во внешнюю сеть проверка не ходит
     .replace(/<script[^>]*src="https:[^>]*poki-sdk[^>]*><\/script>/g, `<script>
 window.PokiSDK = new Proxy({}, { get: (_, k) => function () { window.__log.push('poki:' + String(k)); if (k === 'getDeviceInfo') return { deviceCategory: 'desktop' }; if (k === 'getURLParam') return ''; return Promise.resolve(k === 'rewardedBreak'); } });
@@ -117,7 +117,7 @@ window.addEventListener('load', () => window.poki_sdk_loaded && poki_sdk_loaded(
 
 const MIME = {
   '.html': 'text/html', '.js': 'application/javascript', '.wasm': 'application/wasm', '.css': 'text/css',
-  '.png': 'image/png', '.json': 'application/json', '.ogg': 'audio/ogg', '.jpg': 'image/jpeg',
+  '.png': 'image/png', '.json': 'application/json', '.ogg': 'audio/ogg', '.jpg': 'image/jpeg', '.webp': 'image/webp',
 };
 const srv = http.createServer((req, res) => {
   const url = decodeURIComponent(req.url.split('?')[0]);
@@ -130,14 +130,7 @@ const srv = http.createServer((req, res) => {
   const fp = path.resolve(path.join(root, url));
   if (fp.startsWith(root)) {
     if (fs.existsSync(fp) && fs.statSync(fp).isFile()) {
-      if (opt.slow && fp.endsWith('.zip')) { // медленная сеть для пакетов с аренами, КБ в секунду
-        const all = fs.readFileSync(fp), part = Math.ceil(Number(opt.slow) * 1024 / 10);
-        res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': all.length });
-        let k = 0;
-        const go = () => { if (k >= all.length) { res.end(); return; } res.write(all.subarray(k, k + part)); k += part; setTimeout(go, 100); };
-        go();
-        return;
-      }
+      if (opt.fail && url.includes(opt.fail)) { res.writeHead(404); res.end(); return; } // обрыв сети: файлы с этим куском в имени не приходят
       res.writeHead(200, { 'Content-Type': MIME[path.extname(fp)] || 'application/octet-stream' });
       fs.createReadStream(fp).pipe(res);
       return;

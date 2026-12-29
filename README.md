@@ -71,7 +71,9 @@
 | `app/life.lua` | живой фон: обитатели арен и небо над полем |
 | `app/juice.lua` | сочность боя: волны, следы на земле, трава, трещины и огонь на башнях, отлетающие этажи, гибель бойцов, салют |
 | `app/flair.lua` | сочность меню: монеты летят в кошелёк, лучи, искры, конфетти, блик на кнопке |
-| `assets/arenas`, `webres/web` | лес лежит в игре, остальные арены и музыка докачиваются. В памяти только та арена, где идёт бой |
+| `art/arenas` | исходники картинок арен. В памяти только та арена, где идёт бой |
+| `webres/web` | страница игры с загрузкой, музыка, настройки Bridge |
+| `src/platform/art.lua` | просит у страницы картинки арен |
 | `tools/blender/kit.py` | материалы, свет, формы |
 | `tools/blender/forest.py`, `cards.py` | модели: страж, ведьма, слизь, башня, рамки; остальные карты |
 | `tools/blender/arena.py`, `arenas.py` | тёмный лес; остальные пять арен |
@@ -79,7 +81,7 @@
 | `tools/build_audio.py` | собирает звуки и музыку |
 | `tools/blender/fx.py`, `pack_fx.py` | обломки, трава и рисованные эффекты, пишет `art/forest/fx`, строки в атлас `forest` и `app/fx_parts.lua`. Запускать после `pack.py` |
 | `tools/blender/pack_life.py` | фон без движущихся частей и сами части, пишет `app/life_parts.lua`. Запускать после `pack.py` |
-| `tools/blender/pack.py` | обрезает снимки, пишет `art/forest`, `assets/arenas` и `app/forest_parts.lua` |
+| `tools/blender/pack.py` | обрезает снимки, пишет `art/forest`, `art/arenas` и `app/forest_parts.lua` |
 
 Новая карта: модель в `cards.py`, строка в `cards_db.lua` и строка в таблице `LOOK` в `app/forest.lua`.
 
@@ -101,6 +103,14 @@ blender -b --factory-startup --python tools/blender/fx.py -- <E>
 blender -b --factory-startup --python tools/blender/pack_fx.py -- <E>
 ```
 
+## Как игра загружается
+
+- Страница сама запрашивает сразу всё нужное для первого кадра: движок, архив, Bridge и картинки. Игра стартует, когда готовы все трое, друг друга они не ждут.
+- Картинки лежат в WebP рядом со страницей. Их раскрывает браузер и отдаёт прямо видеокарте (`slingArt` в `webres/web/engine_template.html`). В архиве движка от атласов остались заготовки 16, 32 и 64 точки: по размеру страница узнаёт, какую чем заменить.
+- Короткие звуки приходят одной пачкой `sounds/pack.bin` после первого кадра, за ней музыка и голос арены.
+- WebP, пачку звуков и списки файлов в `index.html` готовит `tools/build.py`, для этого нужен ffmpeg. Исходники в `art` он не трогает.
+- Чего в игре нет, выключено и в движке: `app/game.appmanifest`. Понадобится физика, частицы или 3D-модели — сначала вернуть их там.
+
 ## Проверки
 
 ```bash
@@ -111,6 +121,7 @@ luajit tools/test_ai.lua 40         # умный бот сильнее слаб�
 luajit tools/test_meta.lua          # прокачка, лавка, лига и 30 дней игры
 luajit tools/test_meta.lua stages 1 10 12   # как часто проходят бои похода с 1 по 10
 python tools/build.py               # отладочная сборка в dist/debug
+node tools/load_test.js dist/web --net=10000,60 --list=1   # за сколько открывается на сети 10 Мбит/с и что качается
 node tools/web_smoke.js dist/debug dist/shots --lang=ru --platform=1 --steps="ready;wait:5;shot:menu"   # невидимый браузер, подставная площадка
 ```
 

@@ -2,7 +2,7 @@
 title = Slingwood
 version = 0.2.0
 compress_archive = 1
-custom_resources = /assets/arenas
+custom_resources = /art/arenas,/art/audio
 bundle_resources = /webres
 dependencies#0 = https://github.com/playgama/bridge-defold/archive/refs/tags/v2.5.0.zip
 

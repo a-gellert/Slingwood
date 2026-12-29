@@ -1,6 +1,6 @@
--- Файлы, которые лежат рядом со страницей и качаются по ходу игры: арены и музыка. Один файл просится один раз.
+-- Файлы, которые лежат рядом со страницей и качаются по ходу игры: звуки и музыка. Один файл просится один раз.
 local M = { ready = {} }
-local wait, tries = {}, {}
+local wait = {}
 
 --- done(данные или nil). Нет сети: две повторные попытки, потом nil, и в следующий раз попробует снова.
 function M.get(path, done)
@@ -18,7 +18,7 @@ function M.get(path, done)
 			if r.status >= 200 and r.status < 300 and r.response and #r.response > 500 then finish(r.response)
 			elseif n < 3 then timer.delay(n * 0.8, false, function() ask(n + 1) end)
 			else finish(nil) end
-		end, nil, nil, { timeout = 30 })
+		end, nil, nil, { timeout = 60 })
 	end
 	ask(1)
 end

@@ -1,7 +1,6 @@
 -- Звук. Молчит, если так велят игрок, площадка, реклама или свёрнутая вкладка: причины считаются отдельно.
--- Музыка лежит рядом со страницей и докачивается, к проигрывателям её подключает app/audio.script.
-local have = require("src.data.gen.sounds")
-local M = { tunes = {} }
+-- Записи лежат рядом со страницей и приходят по ходу игры, к проигрывателям их подключает app/audio.script.
+local M = { tunes = {}, have = {}, asked = {} } -- tunes: мелодия = проигрыватель, have: какие звуки уже пришли
 local reasons, last, users = {}, {}, { sound = true, music = true }
 local track, vol, amb, amb_vol, ducked = nil, 0, nil, 0, 0
 local MUSIC, AMB = 0.34, 0.2
@@ -42,7 +41,7 @@ end
 --- speed: выше или ниже, gain: громче или тише обычного.
 function M.play(name, speed, gain)
 	local d = SFX[name]
-	if not d or not have[name] or not users.sound or silent() then return end
+	if not d or not M.have[name] or not users.sound or silent() then return end
 	local now = socket.gettime()
 	if last[name] and now - last[name] < (d[3] or 0.045) then return end
 	last[name] = now
@@ -59,12 +58,12 @@ function M.duck(t) ducked = t end
 --- Конец боя близко: музыка быстрее.
 function M.hurry(on) M.rate = on and 1.12 or 1 end
 
+local function ask(name)
+	if not M.asked[name] and M.packed then M.asked[name] = true msg.post(msg.url("main", "/audio", "audio"), "load", { name = name }) end
+end
 function M.update(dt)
 	local want = users.music and M.want or nil
-	if want and not M.tunes[want] then
-		if M.asked ~= want then M.asked = want msg.post(msg.url("main", "/audio", "audio"), "load", { name = want }) end
-		want = nil
-	end
+	if want and not M.tunes[want] then ask(want) want = nil end
 	if track ~= want then
 		vol = vol - dt * 1.6
 		if vol <= 0 or not track then
@@ -78,6 +77,7 @@ function M.update(dt)
 	if track then pcall(sound.set_gain, url(M.tunes[track]), math.max(0.001, MUSIC * vol * vol * M.level)) end
 	M.now = track
 	local wa = users.sound and M.want_amb or nil
+	if wa and not M.have["amb_" .. wa] then ask("amb_" .. wa) wa = nil end
 	if amb ~= wa then
 		amb_vol = amb_vol - dt * 1.5
 		if amb_vol <= 0 or not amb then

@@ -1,4 +1,4 @@
-sound: "/art/audio/tap.ogg"
+sound: "/art/audio/tick.ogg"
 looping: 0
 group: "master"
 gain: 1.0

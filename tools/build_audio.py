@@ -430,8 +430,8 @@ def text_file(path, text):
 def game_files():
     names = sorted([*S, *AMB])
     for n in names + ["music_a", "music_b", "music_c"]:
-        tune = n[:6] == "music_"  # музыка приходит позже, до неё в компоненте лежит самый короткий звук
-        text_file(os.path.join(OUT, n + ".sound"), 'sound: "/art/audio/%s.ogg"\nlooping: %d\ngroup: "%s"\ngain: 1.0\n' % ("tick" if tune else n, tune or n in AMB, "music" if tune else "master"))
+        tune = n[:6] == "music_"  # записи приходят отдельно от движка (app/audio.script), до них в каждом проигрывателе самый короткий звук
+        text_file(os.path.join(OUT, n + ".sound"), 'sound: "/art/audio/%s.ogg"\nlooping: %d\ngroup: "%s"\ngain: 1.0\n' % ("tick", tune or n in AMB, "music" if tune else "master"))
     text_file(os.path.join(GAME, "app", "audio.go"), 'components {\n  id: "audio"\n  component: "/app/audio.script"\n}\n' + "".join('components {\n  id: "%s"\n  component: "/art/audio/%s.sound"\n}\n' % (n, n) for n in names + ["music_a", "music_b", "music_c"]))
     text_file(os.path.join(GAME, "src", "data", "gen", "sounds.lua"), "-- Пишет tools/build_audio.py, руками не править.\nreturn {\n%s}\n" % "".join("\t%s = true,\n" % n for n in names + sorted(MUSIC)))
 

@@ -1,16 +1,48 @@
--- Подключает докачанную музыку к проигрывателям: src/platform/audio.lua просит, скрипт ставит.
-local audio, files = require("src.platform.audio"), require("src.platform.files")
+-- Записи приходят отдельно от движка, чтобы игра открылась раньше: сразу после первого кадра пачка коротких звуков,
+-- потом музыка и голос места, когда они понадобились. Просит src/platform/audio.lua, проигрывателям раздаёт этот скрипт.
+local audio, files, names = require("src.platform.audio"), require("src.platform.files"), require("src.data.gen.sounds")
 local free = { "music_a", "music_b", "music_c" }
+
+local function put(slot, name, data)
+	local ok, res = pcall(resource.create_sound_data, "/" .. name .. ".oggc", { data = data })
+	if ok then ok, res = pcall(go.set, "#" .. slot, "sound", res) end
+	if not ok then print("ERROR:SCRIPT: sound " .. name .. " " .. tostring(res)) end
+	return ok
+end
+
+--- sounds/pack.bin: строка «имя:размер,имя:размер», перевод строки, записи подряд. Пишет tools/build.py.
+local function unpack_all(data)
+	local at = data:find("\n", 1, true) + 1
+	for name, size in data:sub(1, at - 2):gmatch("([%w_]+):(%d+)") do
+		audio.have[name] = put(name, name, data:sub(at, at + size - 1))
+		at = at + size
+	end
+end
+
+local function pack()
+	files.get("sounds/pack.bin", function(data)
+		if data then unpack_all(data) files.ready["sounds/pack.bin"] = nil else timer.delay(10, false, pack) end
+		audio.packed = true -- музыка ждала своей очереди
+	end)
+end
+
+function init(self)
+	if html5 then pack() return end
+	for name in pairs(names) do
+		local data = sys.load_resource("/art/audio/" .. name .. ".ogg")
+		if data then audio.have[name] = put(name, name, data) end
+	end
+end
+
 function on_message(self, id, m)
 	if id ~= hash("load") then return end
-	files.get("music/" .. m.name .. ".ogg", function(data)
-		if not data then audio.asked = nil return end
+	local amb = m.name:sub(1, 4) == "amb_"
+	local file = (amb and "sounds/" or "music/") .. m.name .. ".ogg"
+	files.get(file, function(data)
+		files.ready[file] = nil
+		if not data then timer.delay(10, false, function() audio.asked[m.name] = nil end) return end -- нет сети: попросит снова
+		if amb then audio.have[m.name] = put(m.name, m.name, data) return end
 		local slot = table.remove(free, 1)
-		if not slot then return end
-		local ok, res = pcall(resource.create_sound_data, "/" .. m.name .. ".oggc", { data = data })
-		if ok then ok = pcall(go.set, "#" .. slot, "sound", res) end
-		if ok then audio.tunes[m.name] = slot else print("ERROR:SCRIPT: music " .. tostring(res)) end
-		files.ready["music/" .. m.name .. ".ogg"] = nil
-		audio.asked = nil
+		if slot and put(slot, m.name, data) then audio.tunes[m.name] = slot end
 	end)
 end

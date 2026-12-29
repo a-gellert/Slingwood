@@ -1,5 +1,5 @@
 """blender -b --factory-startup --python tools/blender/pack_life.py -- <снимки arena.py и arenas.py, вид bg>
-Фон без движущихся частей и сами части: лес в assets/arenas (есть в игре сразу), остальные арены в webres/web/arenas (качаются по ходу).
+Фон без движущихся частей и сами части в art/arenas. В WebP для браузера их переводит tools/build.py.
 Пишет app/life_parts.lua: место каждой части, её ось и точки огней в единицах поля. Запускать после pack.py."""
 import glob, json, os, struct, sys, zlib
 import bpy
@@ -51,7 +51,7 @@ def shade(a, x0, y0, x1, y1):
 out, total = [], 0
 for key in ("forest", "grotto", "pass", "mire", "mill", "barrow"):
     pre = RAW + "/" + ("" if key == "forest" else key + "_")
-    dst = os.path.join(ROOT, *(("assets",) if key == "forest" else ("webres", "web")), "arenas")
+    dst = os.path.join(ROOT, "art", "arenas")
     a = shade(load(pre + "bg.png"), 0, 0, 1, 1)
     h, w = a.shape[:2]
     a[..., 3] = 1

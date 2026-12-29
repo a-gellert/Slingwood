@@ -1,4 +1,4 @@
-sound: "/art/audio/amb_cave.ogg"
+sound: "/art/audio/tick.ogg"
 looping: 1
 group: "master"
 gain: 1.0

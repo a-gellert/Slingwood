@@ -1,12 +1,12 @@
 """blender -b --factory-startup --python tools/blender/pack.py -- <снимки forest.py> <снимки cards.py> <снимки arenas.py>
 Обрезает снимки и рисует мягкие картинки для эффектов: art/forest/*.png, атласы forest и cards, app/forest_parts.lua (размеры в единицах поля).
-Арены кладёт отдельными картинками в assets/arenas: игра держит в памяти только ту, где идёт бой."""
+Арены кладёт отдельными картинками в art/arenas: игра держит в памяти только ту, где идёт бой."""
 import glob, json, os, struct, sys, zlib
 import bpy
 import numpy as np
 RAW, CARDS, ARENAS = sys.argv[sys.argv.index("--") + 1:][:3]
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-OUT, FIELD = os.path.join(ROOT, "art", "forest"), os.path.join(ROOT, "assets", "arenas")
+OUT, FIELD = os.path.join(ROOT, "art", "forest"), os.path.join(ROOT, "art", "arenas")
 for d in (OUT, FIELD):
     os.makedirs(d, exist_ok=True)
     for f in glob.glob(d + "/*.png") + glob.glob(d + "/*.jpg"):
