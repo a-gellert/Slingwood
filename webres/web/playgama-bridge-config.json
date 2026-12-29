@@ -1,0 +1,111 @@
+{
+  "$schema": "https://bridge.playgama.com/v2/stable/schema.json",
+  "sendAnalyticsEvents": true,
+  "disableLoadingLogo": true,
+  "device": {
+    "useBuiltInOrientationPopup": false,
+    "supportedOrientations": [
+      "portrait",
+      "landscape"
+    ]
+  },
+  "platforms": {
+    "yandex": {
+      "useSignedData": false
+    },
+    "crazy_games": {
+      "isSandbox": false,
+      "useUserToken": false
+    },
+    "game_distribution": {
+      "gameId": ""
+    }
+  },
+  "advertisement": {
+    "useBuiltInErrorPopup": false,
+    "minimumDelayBetweenInterstitial": 60,
+    "interstitial": {
+      "preloadOnStart": "after_battle",
+      "placements": [
+        {
+          "id": "after_battle"
+        }
+      ]
+    },
+    "rewarded": {
+      "preloadOnStart": "chest",
+      "placements": [
+        {
+          "id": "chest"
+        },
+        {
+          "id": "gold"
+        },
+        {
+          "id": "card"
+        },
+        {
+          "id": "cups"
+        }
+      ]
+    }
+  },
+  "leaderboards": [
+    {
+      "id": "league",
+      "isMain": true,
+      "yandex": "league"
+    },
+    {
+      "id": "cups",
+      "yandex": "cups"
+    }
+  ],
+  "payments": [
+    {
+      "id": "starter",
+      "yandex": {
+        "id": "starter"
+      },
+      "playgama": {
+        "amount": 0.99
+      }
+    },
+    {
+      "id": "noads",
+      "yandex": {
+        "id": "noads"
+      },
+      "playgama": {
+        "amount": 2.49
+      }
+    },
+    {
+      "id": "rubies_s",
+      "yandex": {
+        "id": "rubies_s"
+      },
+      "playgama": {
+        "amount": 0.79
+      }
+    },
+    {
+      "id": "rubies_m",
+      "yandex": {
+        "id": "rubies_m"
+      },
+      "playgama": {
+        "amount": 2.49
+      }
+    },
+    {
+      "id": "rubies_l",
+      "yandex": {
+        "id": "rubies_l"
+      },
+      "playgama": {
+        "amount": 6.99
+      }
+    }
+  ]
+}

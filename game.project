@@ -1,0 +1,48 @@
+[project]
+title = Slingwood
+version = 0.2.0
+compress_archive = 1
+custom_resources = /assets/arenas
+bundle_resources = /webres
+dependencies#0 = https://github.com/playgama/bridge-defold/archive/refs/tags/v2.5.0.zip
+
+[bootstrap]
+main_collection = /app/main.collectionc
+
+[script]
+shared_state = 1
+
+[display]
+width = 1280
+height = 720
+high_dpi = 1
+
+[engine]
+max_time_step = 0.1
+
+[graphics]
+max_characters = 16384
+max_font_batches = 512
+max_draw_calls = 2048
+verify_graphics_calls = 0
+texture_profiles = /art/game.texture_profiles
+
+[input]
+game_binding = /app/game.input_bindingc
+
+[html5]
+htmlfile = /webres/web/engine_template.html
+scale_mode = stretch
+wasm_streaming = 1
+show_made_with_defold = 0
+show_fullscreen_button = 0
+
+[sound]
+max_component_count = 128
+max_sound_instances = 64
+max_sound_data = 160
+max_sound_buffers = 32
+max_sound_sources = 24
+
+[native_extension]
+app_manifest = /app/game.appmanifest

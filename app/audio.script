@@ -1,0 +1,16 @@
+-- Подключает докачанную музыку к проигрывателям: src/platform/audio.lua просит, скрипт ставит.
+local audio, files = require("src.platform.audio"), require("src.platform.files")
+local free = { "music_a", "music_b", "music_c" }
+function on_message(self, id, m)
+	if id ~= hash("load") then return end
+	files.get("music/" .. m.name .. ".ogg", function(data)
+		if not data then audio.asked = nil return end
+		local slot = table.remove(free, 1)
+		if not slot then return end
+		local ok, res = pcall(resource.create_sound_data, "/" .. m.name .. ".oggc", { data = data })
+		if ok then ok = pcall(go.set, "#" .. slot, "sound", res) end
+		if ok then audio.tunes[m.name] = slot else print("ERROR:SCRIPT: music " .. tostring(res)) end
+		files.ready["music/" .. m.name .. ".ogg"] = nil
+		audio.asked = nil
+	end)
+end

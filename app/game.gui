@@ -1,0 +1,20 @@
+script: "/app/game.gui_script"
+fonts {
+  name: "main"
+  font: "/art/fonts/main.font"
+}
+textures {
+  name: "ui"
+  texture: "/art/ui/ui.atlas"
+}
+textures {
+  name: "forest"
+  texture: "/art/forest/forest.atlas"
+}
+textures {
+  name: "cards"
+  texture: "/art/forest/cards.atlas"
+}
+material: "/builtins/materials/gui.material"
+adjust_reference: ADJUST_REFERENCE_DISABLED
+max_nodes: 6144

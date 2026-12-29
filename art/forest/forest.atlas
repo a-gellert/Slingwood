@@ -1,0 +1,125 @@
+images {
+  image: "/art/forest/base_a.png"
+}
+images {
+  image: "/art/forest/broom_a.png"
+}
+images {
+  image: "/art/forest/bubble.png"
+}
+images {
+  image: "/art/forest/card_a.png"
+}
+images {
+  image: "/art/forest/chip.png"
+}
+images {
+  image: "/art/forest/drop.png"
+}
+images {
+  image: "/art/forest/floor1_a.png"
+}
+images {
+  image: "/art/forest/floor1_b.png"
+}
+images {
+  image: "/art/forest/floor2_a.png"
+}
+images {
+  image: "/art/forest/floor2_b.png"
+}
+images {
+  image: "/art/forest/floor3_a.png"
+}
+images {
+  image: "/art/forest/floor3_b.png"
+}
+images {
+  image: "/art/forest/gem_a.png"
+}
+images {
+  image: "/art/forest/gem_b.png"
+}
+images {
+  image: "/art/forest/glow.png"
+}
+images {
+  image: "/art/forest/leaf.png"
+}
+images {
+  image: "/art/forest/plaque_a.png"
+}
+images {
+  image: "/art/forest/puff.png"
+}
+images {
+  image: "/art/forest/ray.png"
+}
+images {
+  image: "/art/forest/robot_arm_a.png"
+}
+images {
+  image: "/art/forest/robot_arm_b.png"
+}
+images {
+  image: "/art/forest/robot_body_a.png"
+}
+images {
+  image: "/art/forest/robot_body_b.png"
+}
+images {
+  image: "/art/forest/robot_legb_a.png"
+}
+images {
+  image: "/art/forest/robot_legb_b.png"
+}
+images {
+  image: "/art/forest/robot_legf_a.png"
+}
+images {
+  image: "/art/forest/robot_legf_b.png"
+}
+images {
+  image: "/art/forest/shadow.png"
+}
+images {
+  image: "/art/forest/slime_bite_a.png"
+}
+images {
+  image: "/art/forest/slime_bite_b.png"
+}
+images {
+  image: "/art/forest/slime_blink_a.png"
+}
+images {
+  image: "/art/forest/slime_blink_b.png"
+}
+images {
+  image: "/art/forest/slime_body_a.png"
+}
+images {
+  image: "/art/forest/slime_body_b.png"
+}
+images {
+  image: "/art/forest/sling_a.png"
+}
+images {
+  image: "/art/forest/sling_b.png"
+}
+images {
+  image: "/art/forest/spark.png"
+}
+images {
+  image: "/art/forest/witch_arm_a.png"
+}
+images {
+  image: "/art/forest/witch_arm_b.png"
+}
+images {
+  image: "/art/forest/witch_body_a.png"
+}
+images {
+  image: "/art/forest/witch_body_b.png"
+}
+margin: 2
+extrude_borders: 1

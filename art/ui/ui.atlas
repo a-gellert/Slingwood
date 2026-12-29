@@ -1,0 +1,164 @@
+images {
+  image: "/art/ui/white.png"
+}
+images {
+  image: "/art/ui/round.png"
+}
+images {
+  image: "/art/ui/ring.png"
+}
+images {
+  image: "/art/ui/soft.png"
+}
+images {
+  image: "/art/ui/card1.png"
+}
+images {
+  image: "/art/ui/card2.png"
+}
+images {
+  image: "/art/ui/card3.png"
+}
+images {
+  image: "/art/ui/f_bar.png"
+}
+images {
+  image: "/art/ui/f_fill.png"
+}
+images {
+  image: "/art/ui/f_gold.png"
+}
+images {
+  image: "/art/ui/f_green.png"
+}
+images {
+  image: "/art/ui/f_panel.png"
+}
+images {
+  image: "/art/ui/f_paper.png"
+}
+images {
+  image: "/art/ui/f_red.png"
+}
+images {
+  image: "/art/ui/f_ribbon.png"
+}
+images {
+  image: "/art/ui/f_slot.png"
+}
+images {
+  image: "/art/ui/f_wood.png"
+}
+images {
+  image: "/art/ui/i_arrow.png"
+}
+images {
+  image: "/art/ui/i_boss.png"
+}
+images {
+  image: "/art/ui/i_cards.png"
+}
+images {
+  image: "/art/ui/i_check.png"
+}
+images {
+  image: "/art/ui/i_chest1.png"
+}
+images {
+  image: "/art/ui/i_chest2.png"
+}
+images {
+  image: "/art/ui/i_chest3.png"
+}
+images {
+  image: "/art/ui/i_chest4.png"
+}
+images {
+  image: "/art/ui/i_clock.png"
+}
+images {
+  image: "/art/ui/i_coin.png"
+}
+images {
+  image: "/art/ui/i_cross.png"
+}
+images {
+  image: "/art/ui/i_cup.png"
+}
+images {
+  image: "/art/ui/i_gear.png"
+}
+images {
+  image: "/art/ui/i_gift.png"
+}
+images {
+  image: "/art/ui/i_hand.png"
+}
+images {
+  image: "/art/ui/i_lg1.png"
+}
+images {
+  image: "/art/ui/i_lg2.png"
+}
+images {
+  image: "/art/ui/i_lg3.png"
+}
+images {
+  image: "/art/ui/i_lg4.png"
+}
+images {
+  image: "/art/ui/i_lg5.png"
+}
+images {
+  image: "/art/ui/i_lg6.png"
+}
+images {
+  image: "/art/ui/i_lock.png"
+}
+images {
+  image: "/art/ui/i_map.png"
+}
+images {
+  image: "/art/ui/i_open1.png"
+}
+images {
+  image: "/art/ui/i_open2.png"
+}
+images {
+  image: "/art/ui/i_open3.png"
+}
+images {
+  image: "/art/ui/i_open4.png"
+}
+images {
+  image: "/art/ui/i_play.png"
+}
+images {
+  image: "/art/ui/i_ruby.png"
+}
+images {
+  image: "/art/ui/i_sack.png"
+}
+images {
+  image: "/art/ui/i_scroll.png"
+}
+images {
+  image: "/art/ui/i_star.png"
+}
+images {
+  image: "/art/ui/i_star0.png"
+}
+images {
+  image: "/art/ui/i_swords.png"
+}
+images {
+  image: "/art/ui/i_wild1.png"
+}
+images {
+  image: "/art/ui/i_wild2.png"
+}
+images {
+  image: "/art/ui/i_wild3.png"
+}
+margin: 2
+extrude_borders: 2

@@ -1,0 +1,10 @@
+name: "main"
+instances {
+  id: "main"
+  prototype: "/app/main.go"
+}
+instances {
+  id: "audio"
+  prototype: "/app/audio.go"
+}
+scale_along_z: 0

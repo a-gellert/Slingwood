@@ -1,0 +1,212 @@
+images {
+  image: "/art/forest/bat_body_a.png"
+}
+images {
+  image: "/art/forest/bat_body_b.png"
+}
+images {
+  image: "/art/forest/bat_wing_a.png"
+}
+images {
+  image: "/art/forest/bat_wing_b.png"
+}
+images {
+  image: "/art/forest/bat_wingb_a.png"
+}
+images {
+  image: "/art/forest/bat_wingb_b.png"
+}
+images {
+  image: "/art/forest/bog_a.png"
+}
+images {
+  image: "/art/forest/bog_b.png"
+}
+images {
+  image: "/art/forest/boulder_a.png"
+}
+images {
+  image: "/art/forest/boulder_b.png"
+}
+images {
+  image: "/art/forest/cauldron_a.png"
+}
+images {
+  image: "/art/forest/crow_body_a.png"
+}
+images {
+  image: "/art/forest/crow_body_b.png"
+}
+images {
+  image: "/art/forest/crow_wing_a.png"
+}
+images {
+  image: "/art/forest/crow_wing_b.png"
+}
+images {
+  image: "/art/forest/fireskull_a.png"
+}
+images {
+  image: "/art/forest/fireskull_b.png"
+}
+images {
+  image: "/art/forest/frostvial_a.png"
+}
+images {
+  image: "/art/forest/frostvial_b.png"
+}
+images {
+  image: "/art/forest/golem_arm_a.png"
+}
+images {
+  image: "/art/forest/golem_arm_b.png"
+}
+images {
+  image: "/art/forest/golem_body_a.png"
+}
+images {
+  image: "/art/forest/golem_body_b.png"
+}
+images {
+  image: "/art/forest/golem_legb_a.png"
+}
+images {
+  image: "/art/forest/golem_legb_b.png"
+}
+images {
+  image: "/art/forest/golem_legf_a.png"
+}
+images {
+  image: "/art/forest/golem_legf_b.png"
+}
+images {
+  image: "/art/forest/hedge_a.png"
+}
+images {
+  image: "/art/forest/hedge_b.png"
+}
+images {
+  image: "/art/forest/horn_a.png"
+}
+images {
+  image: "/art/forest/horn_b.png"
+}
+images {
+  image: "/art/forest/idol_a.png"
+}
+images {
+  image: "/art/forest/idol_b.png"
+}
+images {
+  image: "/art/forest/mimic_body_a.png"
+}
+images {
+  image: "/art/forest/mimic_body_b.png"
+}
+images {
+  image: "/art/forest/mimic_lid_a.png"
+}
+images {
+  image: "/art/forest/mimic_lid_b.png"
+}
+images {
+  image: "/art/forest/mortar_a.png"
+}
+images {
+  image: "/art/forest/mortar_b.png"
+}
+images {
+  image: "/art/forest/ogre_arm_a.png"
+}
+images {
+  image: "/art/forest/ogre_arm_b.png"
+}
+images {
+  image: "/art/forest/ogre_body_a.png"
+}
+images {
+  image: "/art/forest/ogre_body_b.png"
+}
+images {
+  image: "/art/forest/ogre_legb_a.png"
+}
+images {
+  image: "/art/forest/ogre_legb_b.png"
+}
+images {
+  image: "/art/forest/ogre_legf_a.png"
+}
+images {
+  image: "/art/forest/ogre_legf_b.png"
+}
+images {
+  image: "/art/forest/puffcap_a.png"
+}
+images {
+  image: "/art/forest/puffcap_b.png"
+}
+images {
+  image: "/art/forest/ram_body_a.png"
+}
+images {
+  image: "/art/forest/ram_body_b.png"
+}
+images {
+  image: "/art/forest/ram_wheel_a.png"
+}
+images {
+  image: "/art/forest/ram_wheel_b.png"
+}
+images {
+  image: "/art/forest/raven_body_a.png"
+}
+images {
+  image: "/art/forest/raven_body_b.png"
+}
+images {
+  image: "/art/forest/raven_wing_a.png"
+}
+images {
+  image: "/art/forest/raven_wing_b.png"
+}
+images {
+  image: "/art/forest/roller_a.png"
+}
+images {
+  image: "/art/forest/sickle_a.png"
+}
+images {
+  image: "/art/forest/sickle_b.png"
+}
+images {
+  image: "/art/forest/sundew_body_a.png"
+}
+images {
+  image: "/art/forest/sundew_body_b.png"
+}
+images {
+  image: "/art/forest/sundew_open_a.png"
+}
+images {
+  image: "/art/forest/sundew_open_b.png"
+}
+images {
+  image: "/art/forest/thorn_a.png"
+}
+images {
+  image: "/art/forest/thorn_b.png"
+}
+images {
+  image: "/art/forest/toad_body_a.png"
+}
+images {
+  image: "/art/forest/toad_body_b.png"
+}
+images {
+  image: "/art/forest/toad_leg_a.png"
+}
+images {
+  image: "/art/forest/toad_leg_b.png"
+}
+margin: 2
+extrude_borders: 1
